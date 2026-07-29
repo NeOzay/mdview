@@ -66,9 +66,15 @@ func TestRenderIncludesMermaidAssetsWhenDiagramPresent(t *testing.T) {
 
 	html := string(output)
 	checks := []string{
+		`<div class="mermaid-container">`,
+		`class="mermaid-copy"`,
+		`aria-label="Copy Mermaid code"`,
+		`Copy code</button><pre class="mermaid">`,
 		`<pre class="mermaid">`,
 		`window.__mdviewRenderMermaid`,
 		`Failed to render Mermaid diagram`,
+		`navigator.clipboard.writeText`,
+		`Failed to copy Mermaid code`,
 	}
 
 	for _, check := range checks {
@@ -92,6 +98,7 @@ func TestRenderIncludesMermaidAssetsWhenDiagramPresentWithCRLF(t *testing.T) {
 
 	html := string(output)
 	checks := []string{
+		`class="mermaid-copy"`,
 		`<pre class="mermaid">`,
 		`window.__mdviewRenderMermaid`,
 		`Failed to render Mermaid diagram`,

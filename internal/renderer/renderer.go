@@ -197,13 +197,44 @@ func containsMermaidFence(content []byte) bool {
 
 func mermaidCSS() string {
 	return `
+.markdown-body .mermaid-container {
+	position: relative;
+	margin: 0 0 16px;
+}
+
 .markdown-body .mermaid {
 	display: block;
-	margin: 0 0 16px;
+	margin: 0;
 	padding: 16px;
 	overflow-x: auto;
 	border-radius: 6px;
 	background: var(--color-canvas-subtle);
+}
+
+.markdown-body .mermaid-copy {
+	position: absolute;
+	z-index: 1;
+	top: 8px;
+	right: 8px;
+	padding: 5px 9px;
+	border: 1px solid var(--color-border-default);
+	border-radius: 6px;
+	background: var(--color-canvas-default);
+	color: var(--color-fg-default);
+	font: inherit;
+	font-size: 12px;
+	line-height: 18px;
+	cursor: pointer;
+	box-shadow: 0 1px 2px rgba(1, 4, 9, 0.08);
+}
+
+.markdown-body .mermaid-copy:hover {
+	background: var(--color-neutral-muted);
+}
+
+.markdown-body .mermaid-copy:focus-visible {
+	outline: 2px solid var(--color-accent-fg);
+	outline-offset: 2px;
 }
 
 .markdown-body .mermaid svg {
@@ -225,9 +256,68 @@ func mermaidInitScript() string {
 (function () {
 	var sourceAttribute = "data-mermaid-source";
 	var renderCounter = 0;
+	var copyResetTimers = new WeakMap();
 
 	function mermaidTheme() {
 		return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "default";
+	}
+
+	function fallbackCopy(text) {
+		var textarea = document.createElement("textarea");
+		textarea.value = text;
+		textarea.setAttribute("readonly", "");
+		textarea.style.position = "fixed";
+		textarea.style.opacity = "0";
+		document.body.appendChild(textarea);
+		textarea.select();
+		var copied = document.execCommand("copy");
+		textarea.remove();
+		if (!copied) {
+			throw new Error("Clipboard copy was not available");
+		}
+	}
+
+	async function copyText(text) {
+		if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+			await navigator.clipboard.writeText(text);
+			return;
+		}
+		fallbackCopy(text);
+	}
+
+	function showCopyResult(button, copied) {
+		var existingTimer = copyResetTimers.get(button);
+		if (existingTimer) {
+			window.clearTimeout(existingTimer);
+		}
+
+		button.textContent = copied ? "Copied!" : "Copy failed";
+		button.setAttribute("data-copy-state", copied ? "success" : "error");
+		copyResetTimers.set(button, window.setTimeout(function () {
+			button.textContent = "Copy code";
+			button.removeAttribute("data-copy-state");
+			copyResetTimers.delete(button);
+		}, 2000));
+	}
+
+	function enableCopyButton(node) {
+		var container = node.closest(".mermaid-container");
+		var button = container && container.querySelector(".mermaid-copy");
+		if (!button || button.getAttribute("data-copy-ready") === "true") {
+			return;
+		}
+
+		button.setAttribute("data-copy-ready", "true");
+		button.addEventListener("click", async function () {
+			var source = node.getAttribute(sourceAttribute) || "";
+			try {
+				await copyText(source);
+				showCopyResult(button, true);
+			} catch (error) {
+				showCopyResult(button, false);
+				console.error("Failed to copy Mermaid code", error);
+			}
+		});
 	}
 
 	async function renderMermaidDiagrams() {
@@ -247,6 +337,7 @@ func mermaidInitScript() string {
 			if (!node.getAttribute(sourceAttribute)) {
 				node.setAttribute(sourceAttribute, node.textContent || "");
 			}
+			enableCopyButton(node);
 
 			var source = node.getAttribute(sourceAttribute) || "";
 			if (!source.trim()) {
@@ -334,12 +425,12 @@ func (r *mermaidFencedCodeBlockRenderer) renderFencedCodeBlock(w gmutil.BufWrite
 		return ast.WalkContinue, nil
 	}
 
-	_, _ = w.WriteString("<pre class=\"mermaid\">")
+	_, _ = w.WriteString("<div class=\"mermaid-container\"><button type=\"button\" class=\"mermaid-copy\" aria-label=\"Copy Mermaid code\">Copy code</button><pre class=\"mermaid\">")
 	for i := range block.Lines().Len() {
 		line := block.Lines().At(i)
 		_, _ = w.WriteString(html.EscapeString(string(line.Value(source))))
 	}
-	_, _ = w.WriteString("</pre>\n")
+	_, _ = w.WriteString("</pre></div>\n")
 
 	return ast.WalkSkipChildren, nil
 }
