@@ -52,7 +52,8 @@ func New() *Renderer {
 
 	highlightRenderer := highlighting.NewHTMLRenderer(
 		highlighting.WithStyle("github"),
-		highlighting.WithGuessLanguage(true),
+		// Without a language, chroma guesses at random and colors plain text.
+		highlighting.WithGuessLanguage(false),
 		highlighting.WithFormatOptions(
 			chromahtml.WithClasses(true),
 		),

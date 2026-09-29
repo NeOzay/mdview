@@ -110,3 +110,47 @@ func TestRenderIncludesMermaidAssetsWhenDiagramPresentWithCRLF(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderFenceWithoutLanguageIsNotHighlighted(t *testing.T) {
+	renderer := New()
+
+	output, err := renderer.Render([]byte("```\n│  ① ingest — détection, à l'étape\n└─ a < b & c\n```"), Options{})
+	if err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	html := string(output)
+	checks := []string{
+		"<pre><code>",
+		"│  ① ingest — détection, à l'étape",
+		"└─ a &lt; b &amp; c",
+	}
+
+	for _, check := range checks {
+		if !strings.Contains(html, check) {
+			t.Fatalf("expected rendered HTML to contain %q", check)
+		}
+	}
+
+	if strings.Contains(html, `class="chroma"`) {
+		t.Fatalf("expected fences without a language to bypass syntax highlighting")
+	}
+}
+
+func TestRenderFenceWithUnknownLanguageIsNotHighlighted(t *testing.T) {
+	renderer := New()
+
+	output, err := renderer.Render([]byte("```foo\nbar baz\n```"), Options{})
+	if err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+
+	html := string(output)
+	if !strings.Contains(html, "bar baz") {
+		t.Fatalf("expected rendered HTML to contain %q", "bar baz")
+	}
+
+	if strings.Contains(html, `class="chroma"`) {
+		t.Fatalf("expected fences with an unknown language to bypass syntax highlighting")
+	}
+}
