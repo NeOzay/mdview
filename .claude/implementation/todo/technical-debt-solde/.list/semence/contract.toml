@@ -1,0 +1,79 @@
+name = "technical-debt-solde"
+description = "Dette soldée, avec la commande exécutée qui l'établit"
+
+[origin]
+def = "technical-debt-solde"
+version = 2
+
+[fields.id]
+type = "slug"
+description = ""
+
+[fields.title]
+type = "text"
+required = true
+description = "l'énoncé de la dette, tel qu'il figurait en titre d'entrée"
+
+[fields.date]
+type = "date"
+required = true
+description = "date du constat, jamais modifiée"
+
+[fields.severite]
+type = "enum"
+required = false
+description = "gravité, reprise de l'entrée d'origine"
+# Même ordre que dans le registre, de la moindre gravité à la pire.
+values = ["inconnue", "note", "avertissement", "majeur", "critique"]
+
+[fields.chantier]
+type = "text"
+required = false
+description = "slug du Chantier qui l'a identifiée, sans préfixe daté, ou « Hors chantier »"
+
+[fields.reference]
+type = "text"
+required = false
+description = "où le Chantier l'a écrite : le R<n> du rapport, ou le lieu cité ; « Non précisée » à défaut"
+
+[fields.pin]
+type = "bool"
+required = false
+description = "épinglée pour être retrouvée sans effort ; sans autre effet"
+
+[fields.source]
+type = "text"
+required = false
+description = "le chantier qui l'a identifiée et où il l'a écrit, verbatim"
+
+[fields.reviewed]
+type = "date"
+required = false
+description = "date de la dernière revue qui a statué sur cette entrée"
+
+[fields.category]
+type = "enum"
+required = false
+description = "verdict de la dernière revue, posé par debt-review"
+values = ["a-solder", "non-pertinent", "doublon", "pas-une-dette",
+          "aggravee", "pertinent", "inverifiable"]
+
+[sections."Constat"]
+required = true
+description = "ce qui a été observé, factuel et daté, sans remède ni numéro de ligne"
+
+[sections."Soldé le"]
+required = true
+description = "date, chantier, puis la commande exécutée et sa sortie réelle"
+
+[sections."Pourquoi c'est gênant"]
+required = false
+description = "repris de l'entrée d'origine, à titre d'archive — plus rien à plaider"
+
+[sections."Pour solder"]
+required = false
+description = "repris de l'entrée d'origine ; la preuve du solde est dans « Soldé le »"
+
+[sections."Assumé"]
+required = false
+description = "pourquoi le report a été délibéré, quand il l'a été"
