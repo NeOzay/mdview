@@ -69,6 +69,15 @@ the Suivis whose TOML front matter says `statut = "en-cours"` or `"bloqué"`, an
 `brief`, `plan` and latest `audit` report, resolved from the directory that holds `.claude/`. A
 missing field or file shows a greyed link.
 
+### Clickable paths on claude.ai
+
+`extras/mdview-links.user.js` is a Tampermonkey userscript for `claude.ai`. An inline `code` that
+names a file or directory served by mdview becomes clickable: a click opens it in the mdview tab,
+reused from one click to the next; `Ctrl`+click or a middle click opens a new tab. Paths are
+checked against `/api/files`; absolute paths under the served root, `~/` paths and `:line`
+suffixes are handled. The instance address defaults to `http://localhost:8642` and can be changed
+from the Tampermonkey menu.
+
 ## Security
 
 mdview is meant to be read through an SSH tunnel to `127.0.0.1`.
