@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ .RootName }} — mdview</title>
+  <script>
+(() => {
+  const saved = window.localStorage.getItem("mdview-theme");
+  const theme = saved === "dark" || saved === "light"
+    ? saved
+    : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.setAttribute("data-theme", theme);
+})();
+  </script>
+  <link rel="stylesheet" href="/_mdview/app.css">
+  <script type="module" src="/_mdview/app.js"></script>
+</head>
+<body>
+  <div class="app" id="app" data-side="right">
+    <header class="bar" id="bar">
+      <span class="bar-title" id="title" hidden>{{ .RootName }}</span>
+      <div class="tabs" id="tabs" role="tablist" aria-label="Fichiers ouverts"></div>
+      <div class="bar-actions" id="actions">
+        <button type="button" class="bar-button" id="search-open" title="Chercher un fichier (Ctrl+P)" aria-label="Chercher un fichier"></button>
+        <button type="button" class="bar-button" id="theme-toggle" aria-label="Changer de thème"></button>
+        <button type="button" class="bar-button" id="side-toggle" title="Changer l'arbre de côté" aria-label="Changer l'arbre de côté"></button>
+        <button type="button" class="bar-button" id="tree-toggle" title="Masquer ou montrer l'arbre (Ctrl+B)" aria-controls="side"></button>
+      </div>
+    </header>
+    <main class="content" id="content">
+      <p class="empty" id="empty">Choisissez un fichier dans l'arbre.</p>
+    </main>
+    <div class="backdrop" id="backdrop" hidden></div>
+    <div class="palette-backdrop" id="palette" hidden>
+      <div class="palette" role="dialog" aria-label="Chercher un fichier">
+        <input class="palette-input" id="palette-input" type="search" autocomplete="off" spellcheck="false"
+          placeholder="Nom de fichier : fragments, dans l'ordre ; plusieurs mots possibles" aria-controls="palette-list">
+        <ul class="palette-list" id="palette-list" role="listbox"></ul>
+        <p class="palette-note" id="palette-note" hidden></p>
+      </div>
+    </div>
+    <aside class="side" id="side" aria-label="Fichiers">
+      <div class="side-resizer" id="side-resizer" role="separator" aria-orientation="vertical" aria-label="Largeur de l'arbre" title="Glisser pour redimensionner, double-clic pour rétablir"></div>
+      <div class="side-head" id="side-head"><span class="side-name" title="{{ .RootPath }}">{{ .RootName }}</span></div>
+      <details class="chantiers" id="chantiers" open hidden>
+        <summary>Chantiers</summary>
+        <ul class="chantier-list" id="chantier-list"></ul>
+      </details>
+      <nav class="tree" id="tree" role="tree" aria-label="Arborescence"></nav>
+    </aside>
+  </div>
+</body>
+</html>

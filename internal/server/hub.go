@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"sync"
 	"time"
 
@@ -30,7 +31,25 @@ func (h *hub) Remove(conn *websocket.Conn) {
 	delete(h.conns, conn)
 }
 
-func (h *hub) BroadcastReload() {
+// Types de message du hub.
+const (
+	msgChange = "change" // un fichier a changé : Path le désigne
+	msgTree   = "tree"   // l'arborescence a pu changer
+)
+
+// message est ce que le hub diffuse, en JSON.
+type message struct {
+	Type string `json:"type"`
+	Path string `json:"path,omitempty"`
+}
+
+// Broadcast diffuse un message à toutes les connexions.
+func (h *hub) Broadcast(msg message) {
+	payload, err := json.Marshal(msg)
+	if err != nil {
+		return
+	}
+
 	h.mu.Lock()
 	conns := make([]*websocket.Conn, 0, len(h.conns))
 	for conn := range h.conns {
@@ -40,7 +59,7 @@ func (h *hub) BroadcastReload() {
 
 	for _, conn := range conns {
 		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
-		if err := conn.WriteMessage(websocket.TextMessage, []byte("reload")); err != nil {
+		if err := conn.WriteMessage(websocket.TextMessage, payload); err != nil {
 			_ = conn.Close()
 			h.Remove(conn)
 		}

@@ -1,0 +1,327 @@
+# Posé par `audit new`. L'auditeur remplit chaque <À REMPLIR>, range chaque dette précédente
+# par `audit range`, ajoute les siennes par `audit dette`, et écrit le verdict en dernier.
+slug = "mdview-pipeline"
+audit = "01-b988842"
+rang = 1
+type = "clôture"
+date = 2026-11-29
+base = "main"
+commit = "b988842"
+brief = ".claude/implementation/mdview-pipeline.brief.md"
+suivi = ".claude/implementation/mdview-pipeline.md"
+plan = ".claude/plans/greedy-snacking-milner-of-d656399a-8559-4e3b-b1df-918685f89828.md"
+
+[[verification]]
+origine = "Étape 1"
+commande = "`go test ./...` puis `SRV` et `curl -H 'Host: evil.example'` → 421 (Plan, Étape 1)"
+statut = "passée"
+sortie = """rejouée par l'auditeur, binaire construit dans le scratchpad à b988842, port 8699 :
+go test -count=1 ./... → ok (mdview, renderer, server, watcher)
+curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://localhost:8699/ → 421
+même requête sur /ws → 421 ; Host: localhost:1234 → 200"""
+
+[[verification]]
+origine = "Étape 2"
+commande = "`go test ./...` puis `curl` du Brief contient `class=\"frontmatter\"` (Plan, Étape 2)"
+statut = "passée"
+sortie = """rejouée par l'auditeur, racine = dépôt, port 8699 :
+curl -s localhost:8699/.claude/implementation/mdview-pipeline.brief.md | grep -c 'class="frontmatter' → 2
+premier bloc : <details class="frontmatter" open> ; le seul `+++` du HTML est celui cité dans le texte de C4"""
+
+[[verification]]
+origine = "Étape 3"
+commande = "`go test ./...` puis `curl -sI go.mod` en `text/html`, `?raw` en `text/plain` (Plan, Étape 3)"
+statut = "passée"
+sortie = """rejouée par l'auditeur, racine = dépôt, port 8699 :
+curl -sI localhost:8699/go.mod → Content-Type: text/html; charset=utf-8
+curl -sI 'localhost:8699/go.mod?raw' → Content-Type: text/plain; charset=utf-8 ; X-Content-Type-Options: nosniff"""
+
+[[verification]]
+origine = "Étape 4"
+commande = "go test ./..."
+statut = "passée"
+sortie = """ok  \tgithub.com/jere-mie/mdview\t0.033s
+?   \tgithub.com/jere-mie/mdview/internal/assets\t[no test files]
+ok  \tgithub.com/jere-mie/mdview/internal/renderer\t0.271s
+ok  \tgithub.com/jere-mie/mdview/internal/server\t0.821s
+ok  \tgithub.com/jere-mie/mdview/internal/watcher\t(cached)"""
+
+[[verification]]
+origine = "Étape 5"
+commande = "`go test ./...` puis `/api/files` sur `~/.claude` sans `.credentials.json` (Plan, Étape 5, resserrée)"
+statut = "passée"
+sortie = """rejouée par l'auditeur, racine = ~/.claude (où .credentials.json existe, 554 o), port 8699 :
+curl -s localhost:8699/api/files | grep -o '\\.credentials\\.json' | wc -l → 0 (3 425 fichiers listés)
+curl 'localhost:8699/.credentials.json' et '?raw' → 404, 404
+POST /api/files → 405"""
+
+[[verification]]
+origine = "Étape 6"
+commande = "`go test ./... && node --test internal/assets/tests/` puis `/` contient `id=\"tree\"` ; test manuel Firefox"
+statut = "passée"
+sortie = """rejouée par l'auditeur (partie automatisable ; le test manuel Firefox n'est pas rejouable ici) :
+go test ./... → ok ; node --test internal/assets/tests/ → tests 24, pass 24, fail 0
+curl -s localhost:8699/ | grep -c 'id="tree"' → 1"""
+
+[[verification]]
+origine = "Étape 7"
+commande = "`go test ./...`, `index.html` retiré, `/internal/` → 301 (Plan, Étape 7)"
+statut = "passée"
+sortie = """rejouée par l'auditeur :
+git ls-files internal/assets/templates/index.html → vide
+curl localhost:8699/internal/ → 301, Location http://localhost:8699/#/internal/"""
+
+[[verification]]
+origine = "Étape 8"
+commande = "`go test ./... && node --test internal/assets/tests/` ; test manuel"
+statut = "passée"
+sortie = """rejouée par l'auditeur (partie automatisable) :
+go test ./... → ok ; node --test → 24/24, dont « sérialisation et restauration, aperçu compris », « fermer l'actif active le voisin »
+test manuel : non rejouable ici ; le journal du Suivi en garde la trace (modèle VS Code demandé au test de l'Étape 8)"""
+
+[[verification]]
+origine = "Étape 9"
+commande = "`node --check internal/assets/app.js && node --test internal/assets/tests/` ; test manuel Chrome Android"
+statut = "passée"
+sortie = """rejouée par l'auditeur (partie automatisable) :
+node --check internal/assets/app.js → rc 0 ; node --test → 24/24
+test manuel Chrome Android : non rejouable ici, et sans trace écrite (voir C7, R1)"""
+
+[[verification]]
+origine = "Étape 10"
+commande = "`node --test internal/assets/tests/` ; test manuel Firefox"
+statut = "passée"
+sortie = """rejouée par l'auditeur (partie automatisable) :
+node --test internal/assets/tests/ → tests 24, pass 24 (search.test.mjs : mdvbrf, brf mdv, plafond 50, requête vide)
+test manuel Firefox : non rejouable ici"""
+
+[[verification]]
+origine = "Étape 11"
+commande = "`go test ./...` puis `/api/chantiers` contient `mdview-pipeline` ; test manuel"
+statut = "passée"
+sortie = """rejouée par l'auditeur, racine = dépôt :
+curl -s localhost:8699/api/chantiers → [{"slug":"mdview-pipeline",...,"statut":"en-cours","suivi":"/.claude/implementation/mdview-pipeline.md","brief":"/.claude/implementation/mdview-pipeline.brief.md","plan":"/.claude/plans/greedy-snacking-milner-of-….md","audit":""}]
+audit vide : le Suivi n'a pas encore de champ `audit` (il n'apparaît qu'au premier audit)"""
+
+[[verification]]
+origine = "Étape 12"
+commande = "`readlink ~/.local/bin/mdview` = `bin/mdview`, `mdview -v` = `0.2.0`, `zsh -ic 'mdvue . && mdstop'`"
+statut = "passée"
+sortie = """rejouée par l'auditeur :
+readlink ~/.local/bin/mdview → /home/debian/projects/mdview/bin/mdview
+~/.local/bin/mdview -v → 0.2.0 ; git check-ignore -v bin/mdview → .gitignore:16:/bin/
+zsh -ic 'mdvue /home/debian/projects/mdview && curl … localhost:8642/ && mdstop' → mdview: http://localhost:8642 (…) / 200 / mdview: stopped"""
+
+[[verification]]
+origine = "C1"
+commande = "go test -count=1 ./... && go vet ./... && test -z \"$(gofmt -l .)\" && node --test internal/assets/tests/"
+statut = "passée"
+sortie = """ok  \tgithub.com/jere-mie/mdview\t0.039s
+?   \tgithub.com/jere-mie/mdview/internal/assets\t[no test files]
+ok  \tgithub.com/jere-mie/mdview/internal/renderer\t0.250s
+ok  \tgithub.com/jere-mie/mdview/internal/server\t0.861s
+ok  \tgithub.com/jere-mie/mdview/internal/watcher\t0.326s
+go vet → rien ; gofmt -l . → vide
+node --test : tests 24, pass 24, fail 0"""
+
+[[verification]]
+origine = "C2"
+commande = "curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://localhost:8699/   # binaire b988842 sur le port 8699, 8642 laissé libre"
+statut = "passée"
+sortie = """421
+même Host sur /ws → 421 ; Host: localhost:1234 → 200 ; POST /api/files → 405"""
+
+[[verification]]
+origine = "C3"
+commande = "racine temporaire (.credentials.json .env .env.local .envrc a.key b.pem sub/.env sub/.credentials.json sub/x.KEY .env.d/x.md, lien dehors → /etc/hostname, lien lien-cred → .credentials.json) ; for f …; curl -s -o /dev/null -w '%{http_code}' \"localhost:8699/$f$q\" avec q ∈ {'', '?raw'}"
+statut = "passée"
+sortie = """les 24 requêtes → 404
+variantes : /%2Eenv 404, /./.env 404, /sub/../.env 404, /.ENV 404, /a%2Ekey 404, /.env/ 404 ; //.env et /sub//.env → 307 vers le chemin nettoyé, lui-même 404
+/api/tree?path=/.env.d/ → 404 ; /api/files → [/c.toml, /d.py, /e.json, /sub/ok.md] (ni refusés, ni .git, .venv, node_modules)
+hors critère : en mode fichier, `mdview <racine>/.env` sert `/` en 200 avec le contenu (voir R2)"""
+
+[[verification]]
+origine = "C5"
+commande = "for f in c.toml d.py e.json; do curl -s -o /dev/null -w '%{content_type}' localhost:8699/$f; curl -sI … | grep -i content-disposition; curl -s … | grep -c 'class=\"chroma'; curl … \"$f?raw\"; done"
+statut = "passée"
+sortie = """c.toml: text/html; charset=utf-8, aucun Content-Disposition, chroma 1, raw: text/plain; charset=utf-8
+d.py: text/html; charset=utf-8, chroma 1, raw: text/plain; charset=utf-8
+e.json: text/html; charset=utf-8, chroma 1, raw: text/plain; charset=utf-8
+extrait d.py : <pre class="chroma"><code><span class="line"><span class="ln">1</span><span class="cl"><span class="nb">print</span>…"""
+
+[[verification]]
+origine = "C10"
+commande = "readlink ~/.local/bin/mdview && zsh -ic 'mdvue /home/debian/projects/mdview && curl -s -o /dev/null -w \"%{http_code}\\n\" localhost:8642/ && mdstop'"
+statut = "passée"
+sortie = """/home/debian/projects/mdview/bin/mdview
+mdview: http://localhost:8642 (/home/debian/projects/mdview)
+200
+mdview: stopped"""
+
+[[conformite.critere]]
+id = "C1"
+critere = "`go test ./...` passe ; chaque lot ajoute les tests de son comportement."
+etat = "atteint"
+constat = "Vérification C1 passée (go test, vet, gofmt, node --test 24/24). Chaque lot Go porte ses tests : security_test.go, frontmatter_test.go, code_test.go, reload_test.go, watcher_test.go, api_test.go, shell_test.go, files_test.go, chantier_test.go ; la logique pure du shell a logic/tabs/search.test.mjs (Q2 du Plan). Les Étapes 9 (CSS du tiroir) n'ont que node --check, ce que le Plan admet : l'affichage reste vérifié à la main."
+
+[[conformite.critere]]
+id = "C2"
+critere = "Un en-tête `Host` étranger est refusé : `curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://localhost:8642/` rend un code 4xx."
+etat = "atteint"
+constat = "Vérification C2 passée : 421 sur / et /ws (port 8699, même binaire ; 8642 laissé à l'utilisateur). Le garde enveloppe tout le mux (server.go handler(), security.go guard) ; le Host se juge sur le nom seul, port ignoré (Q10)."
+
+[[conformite.critere]]
+id = "C3"
+critere = "`.credentials.json`, `.env*`, `*.key` et `*.pem` ne sont jamais servis : un `curl` sur chacun rend un code 4xx, quel que soit le chemin."
+etat = "atteint"
+constat = "Vérification C3 passée : 24 requêtes en 404, racine et sous-répertoire, `?raw` compris, `.envrc` et répertoire `.env.d/` compris (décision du journal : chaque segment), liens vers un nom refusé ou hors racine compris, variantes encodées ou en casse différente comprises. resolve (security.go) est appelé par handleDirectoryMode, handleTree, handleFiles (liens) et urlFor du panneau ; handleFiles écarte aussi par isDeniedName au parcours. Seul écart, hors du mode répertoire visé par le critère : le mode fichier sert un fichier refusé désigné en argument (R2)."
+
+[[conformite.critere]]
+id = "C4"
+critere = "Le front matter TOML d'un Brief ou d'un Suivi s'affiche en bloc structuré distinct, non comme du texte ou un `+++`."
+etat = "atteint"
+constat = "Vérification de l'Étape 2 rejouée : le Brief rendu porte <details class=\"frontmatter\" open> avec un tableau clé | valeur ; aucun `+++` de délimiteur dans le HTML. frontmatter.go : ordre du fichier par meta.Keys(), Marqueurs en badge, TOML illisible et YAML en bloc coloré ; frontmatter_test.go couvre ces cas. Le Suivi a le même front matter, même chemin de code."
+
+[[conformite.critere]]
+id = "C5"
+critere = "Un `.toml`, `.py` ou `.json` s'ouvre dans le navigateur, coloré, sans téléchargement ; `?raw` rend le brut en `text/plain`."
+etat = "atteint"
+constat = "Vérification C5 passée : .toml, .py, .json en text/html, sans Content-Disposition, colorés par chroma (classes nb, p, mi) ; `?raw` en text/plain; charset=utf-8 avec nosniff. code.go : plafond 2 Mo, go.mod/go.sum en texte brut (chroma les prend pour du Modula-2)."
+
+[[conformite.critere]]
+id = "C6"
+critere = "Page unique : arbre à droite, onglets conservés au rechargement, rechargement à chaud par onglet."
+etat = "atteint"
+constat = "`/` rend le shell (id=\"tree\" vérifié), un iframe par onglet (app.js frames) ; arbre à droite par défaut (logic.mjs parseLayout, side \"right\"), côté gauche admis par l'Élargissement daté du Suivi. Onglets gardés en localStorage (serializeTabs, testé par tabs.test.mjs « sérialisation et restauration »). Rechargement par onglet : chaque page n'accepte que le message change qui porte son chemin (renderer.go liveReloadScript, couvert par reload_test.go/renderer_test.go). Les tests manuels Firefox des Étapes 6 et 8 sont attestés par les demandes de l'utilisateur consignées au journal."
+
+[[conformite.critere]]
+id = "C7"
+critere = "Sur écran étroit (Chrome Android), l'arbre passe en tiroir et la lecture reste confortable ; vérifié par l'utilisateur."
+etat = "invérifiable"
+constat = "Le code est en place : app.css @media (max-width: 767px) passe .side en tiroir fixe (translateX), fond .backdrop, cibles tactiles élargies ; app.js closeDrawer à l'ouverture d'un fichier (l. 452, 802) et au clic sur le fond. Mais le critère exige la vérification de l'utilisateur sur Chrome Android, que l'auditeur ne peut pas mener, et ni le Suivi (journal, Passation) ni les messages de commit n'en gardent trace : seule la coche de l'Étape 9 la suppose. Dette R1."
+dette = "R1"
+
+[[conformite.critere]]
+id = "C8"
+critere = "`Ctrl+P` trouve un fichier de la racine par fragment de nom, sans `.git`, `.venv`, `node_modules`."
+etat = "atteint"
+constat = "Ctrl+P lié dans le shell et relayé depuis les iframes (app.js isShortcut(event, \"p\"), wireFrame) ; score par sous-séquence testé par search.test.mjs (mdvbrf, brf mdv — écart au Plan consigné au journal). /api/files sur une racine portant .git/, node_modules/, .venv/ ne rend aucun de leurs fichiers (vérification C3) ; api.go saute ces répertoires par watcher.IsIgnoredDir. Le test manuel Firefox n'est pas rejouable ici. Remarque : les répertoires reliés par lien symbolique ne sont pas parcourus (R3, note)."
+
+[[conformite.critere]]
+id = "C9"
+critere = "Le panneau Chantier liste les Suivis `en-cours` ou `bloqué`, avec leurs liens Suivi, Brief, Plan et audit ; vérifié sur ce Chantier-ci."
+etat = "atteint"
+constat = "Vérification de l'Étape 11 rejouée sur le dépôt : /api/chantiers rend mdview-pipeline, en-cours, avec Suivi, Brief et Plan résolus. Le lien audit est vide parce que le Suivi n'a pas encore de champ `audit` (contrat du tracker : il n'apparaît qu'au premier audit), ce que D9 traite en lien grisé. Simulé par l'auditeur sur une racine temporaire (proj/.claude/implementation/x.md, statut bloqué, audit = répertoire de deux rapports, y.md terminé) : seul x retenu, audit → 02-bbb.toml, le dernier par nom. chantier_test.go couvre les mêmes cas."
+
+[[conformite.critere]]
+id = "C10"
+critere = "`readlink ~/.local/bin/mdview` pointe vers `<dépôt>/bin/mdview` ; `mdvue` démarre comme avant."
+etat = "atteint"
+constat = "Vérification C10 passée : le lien pointe vers /home/debian/projects/mdview/bin/mdview, version 0.2.0, bin/ ignoré par git ; mdvue démarre sur 8642, rend 200, mdstop l'arrête. La fonction mdvue de ~/.zshrc n'est pas modifiée."
+
+[[conformite.hors_perimetre]]
+exclusion = "L'édition des fichiers : mdview reste une liseuse."
+etat = "respecté"
+constat = "Le garde rend 405 à toute méthode hors GET et HEAD (POST /api/files → 405) ; le grep S1 du Plan (Methods, POST/PUT/DELETE, os.WriteFile/Create/Remove hors tests et mermaid.min.js) ne rend rien. Le shell ne fait que des fetch GET (app.js l. 241, 723, 864)."
+
+[[conformite.hors_perimetre]]
+exclusion = "La recherche dans le contenu des fichiers ; seule la recherche par nom est dans le périmètre."
+etat = "respecté"
+constat = "api.go handleFiles ne fait qu'un filepath.WalkDir sur les noms ; la palette filtre la liste des chemins côté navigateur (logic.mjs). Aucune lecture de contenu pour une recherche."
+
+[[conformite.hors_perimetre]]
+exclusion = "Tout élément propre au pipeline v2 (chemins fixes, `impl-list --chemins`, état des Étapes lu dans git)."
+etat = "respecté"
+constat = "chantier.go lit le front matter v1 (statut, slug, titre, brief, plan, audit) et résout ces champs ; aucun appel git, aucune lecture d'état d'Étape, aucune trace d'impl-list --chemins (grep vide hors commentaire)."
+
+[[conformite.hors_perimetre]]
+exclusion = "Les liens mdview dans les messages de Claude : aucune citation en v1 ; en v2, c'est l'outillage qui indiquera à Claude que mdview est disponible."
+etat = "respecté"
+constat = "Le diff main...b988842 ne touche que le dépôt (39 fichiers, tous sous la racine) ; aucune skill, aucun CLAUDE.md, aucune consigne de citation n'est ajoutée."
+
+[[conformite.hors_perimetre]]
+exclusion = "La compatibilité avec l'amont (`NeOzay/mdview`, `jere-mie/mdview`) : le fork en est détaché."
+etat = "respecté"
+constat = "Aucun travail de compatibilité ni de remontée vers l'amont : le code est réécrit librement (index.html et renderDirectoryIndex retirés, messages du hub en JSON) ; le chemin de module github.com/jere-mie/mdview reste tel quel, sans effort fait pour l'amont."
+
+[[conformite.hors_perimetre]]
+exclusion = "Un démarrage automatique ou un service permanent : le serveur se lance à la main."
+etat = "respecté"
+constat = "Aucun fichier systemd, cron, ni ajout à ~/.zshrc dans le diff ; mdvue inchangée (~/.zshrc l. 151-163) et toujours manuelle."
+
+[[conformite.hors_perimetre]]
+exclusion = "Plusieurs racines servies par une même instance."
+etat = "respecté"
+constat = "Server garde une seule rootPath ; le panneau Chantier lit des sous-répertoires de cette racine (D9, décision de l'utilisateur), sans servir quoi que ce soit hors d'elle (urlFor passe par resolve)."
+
+[[conformite.signal]]
+id = "S1"
+signal = "Le diff ajoute une route qui écrit sur le disque (`POST`, `PUT`, `DELETE`) : c'est de l'édition."
+etat = "absent"
+constat = "Routes enregistrées (server.go handler()) : /ws, /api/tree, /api/files, /api/chantiers, /_mdview/, / — toutes en lecture ; garde 405 hors GET/HEAD ; grep S1 vide."
+
+[[conformite.signal]]
+id = "S2"
+signal = "Le serveur lit le contenu des fichiers pour une recherche : c'est de la recherche dans le contenu."
+etat = "absent"
+constat = "handleFiles ne lit que des DirEntry ; le seul contenu lu hors rendu est le front matter des Suivis par le panneau Chantier (chantier.go os.ReadFile), qui n'est pas une recherche."
+
+[[conformite.signal]]
+id = "S3"
+signal = "Le code lit une convention de la v2 : chemins fixes au lieu des champs du Suivi, `impl-list --chemins`."
+etat = "absent"
+constat = "Les liens Brief, Plan, audit viennent des champs du Suivi (chantier.go fieldLink), jamais d'un chemin deviné ; seul `.claude/implementation/` est un chemin fixe, celui où impl-list v1 cherche les Suivis (D9)."
+
+[[conformite.signal]]
+id = "S4"
+signal = "Le Go appelle une commande Python ou de `~/.claude/bin` pour le panneau Chantier."
+etat = "absent"
+constat = "grep -rn 'exec\\.Command\\|os/exec' internal main.go → rien."
+
+[[conformite.signal]]
+id = "S5"
+signal = "Le serveur écoute par défaut ailleurs que sur `127.0.0.1`, ou une route échappe au contrôle du `Host` ou à la liste de refus."
+etat = "absent"
+constat = "main.go : -H vaut 127.0.0.1 par défaut ; ss -ltnp montre 127.0.0.1:8699. Toutes les routes passent par guard (server.go handler() rend s.guard(mux)) ; chaque route qui lit un fichier du disque en mode répertoire passe par resolve ; /_mdview/ ne sert que l'embarqué. Le mode fichier sert le seul fichier passé en argument sans consulter la liste de refus : ce n'est pas une route qui échappe à la liste dans l'usage visé (mdvue lance un répertoire), mais l'écart est relevé en R2 pour que l'utilisateur le tranche."
+
+[[conformite.signal]]
+id = "S6"
+signal = "Un service, un démarrage automatique ou un fichier hors du dépôt apparaît, hors le lien de `~/.local/bin` et la fonction `mdvue`."
+etat = "absent"
+constat = "Hors dépôt, seul ~/.local/bin/mdview a changé (lien vers bin/mdview, accord de l'utilisateur consigné en Passation) ; aucun service ni démarrage automatique ; aucun package.json ni node_modules (contrôle D5 vide sur diff et fichiers non suivis)."
+
+[conformite.symptome]
+symptome = "mdview n'affiche pas correctement les front matters TOML ; certains fichiers, comme les TOML, sont téléchargés au lieu d'être ouverts ; on ne peut pas rechercher un fichier dans l'espace de travail ; l'explorateur n'est pas celui d'un IDE ; et rien ne permet d'afficher rapidement les fichiers du Chantier en cours (Brief, Plan, Suivi)."
+etat = "disparu"
+constat = "Chaque volet est levé et vérifié : front matter TOML en tableau (C4), .toml/.py/.json ouverts en page colorée au lieu d'être téléchargés (C5), recherche par nom Ctrl+P (C8), explorateur de type IDE à arbre et onglets (C6), panneau Chantier qui ouvre Suivi, Brief et Plan du Chantier en cours (C9, /api/chantiers sur ce dépôt). Seule la lecture sur écran étroit reste à confirmer par l'utilisateur (R1), ce qui ne relève pas du symptôme."
+
+[[dette.actuelle]]
+id = "R1"
+nature = "alignement"
+emplacement = "Brief, C7"
+constat = "C7 exige que l'utilisateur vérifie la lecture sur écran étroit dans Chrome Android. Le tiroir est codé (app.css @media max-width 767px, app.js closeDrawer), mais aucune trace de cette vérification n'existe dans le Suivi (journal, Passation, État courant) ni dans les commits : seule la coche de l'Étape 9 la suppose. L'auditeur ne peut pas la mener."
+trouvee = "01-b988842"
+solution = "Faire confirmer par l'utilisateur, via mdvue et le tunnel Termux, que l'arbre passe en tiroir et que la lecture est confortable dans Chrome Android, puis consigner cette confirmation datée au journal de décisions du Suivi. Si l'utilisateur relève un défaut, le corriger par une Retouche de l'Étape 9."
+severite = "majeur"
+
+[[dette.actuelle]]
+id = "R2"
+nature = "alignement"
+emplacement = "internal/server/server.go:190-197 (handleFileMode) ; README.md, section Security"
+constat = "En mode fichier, handleFileMode rend s.targetFile sans passer par resolve ni par isDeniedName. Constaté : `mdview -p 8697 <racine>/.env` sert `/` en 200, avec SECRET=1 dans la page. Cela s'écarte de la décision du Brief (« refuse de servir .credentials.json, .env*, *.key et *.pem, quelle que soit la racine »), de D1 du Plan (« tous les handlers passent par resolve ») et de la promesse du README (« never served »). Il faut que l'utilisateur nomme lui-même le fichier secret en argument, et mdvue lance toujours un répertoire : d'où la cote avertissement."
+trouvee = "01-b988842"
+solution = "Soit refuser au démarrage, dans server.New, un fichier dont le nom ou la cible du lien est refusé (isDeniedName sur filepath.Base de cfg.Path et de son EvalSymlinks), avec un test dans security_test.go ; soit, si l'utilisateur juge qu'un fichier nommé explicitement doit s'ouvrir, l'écarter en ## Dettes écartées et préciser dans le README que la liste de refus vaut pour le mode répertoire."
+severite = "avertissement"
+
+[[dette.actuelle]]
+id = "R3"
+nature = "qualité"
+emplacement = "internal/server/api.go:112-156 (handleFiles) vs api.go:79-86 (handleTree)"
+constat = "L'arbre affiche et laisse déplier un répertoire relié par lien symbolique interne à la racine (handleTree suit la cible par os.Stat), mais /api/files le parcourt par filepath.WalkDir, qui ne suit pas ces liens : un fichier visible dans l'arbre sous un tel répertoire est introuvable par Ctrl+P. Aucun cas réel constaté dans ~/.claude ni dans le dépôt (hormis .venv/lib64, ignoré) : pas de coût démontré."
+trouvee = "01-b988842"
+solution = "Si un cas réel se présente, faire suivre à handleFiles les liens de répertoire dont resolve admet la cible, avec une garde contre les cycles (ensemble des cibles déjà parcourues), et un test dans api_test.go ; sinon, le documenter dans le README comme limite de la recherche."
+severite = "note"
+
+[verdict]
+valeur = "RÉSERVES"
+justification = "Neuf critères sur dix sont atteints et prouvés par des commandes rejouées sur b988842 : tests Go et node, Host étranger en 421, liste de refus en 404 sur 24 cas et variantes, rendu des fichiers texte et ?raw, panneau Chantier, lien et mdvue. Le hors-périmètre est respecté, aucun Signal de dérive ne se matérialise et le symptôme a disparu. Une seule réserve majeure : C7 est invérifiable sans la confirmation de l'utilisateur sur Chrome Android, dont rien ne garde trace (R1). S'y ajoutent un avertissement, le mode fichier qui sert un fichier refusé nommé en argument (R2), et une note (R3). Rien de bloquant ni de critique."

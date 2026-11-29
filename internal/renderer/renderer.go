@@ -2,6 +2,7 @@ package renderer
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"html"
 	"html/template"
@@ -33,11 +34,18 @@ type Options struct {
 	Title          string
 	LiveReload     bool
 	ReloadEndpoint string
+	// ReloadPath est le chemin d'URL du fichier affiché : la page ne se
+	// recharge que sur un message `change` qui le porte.
+	ReloadPath string
+	// RawURL est le lien vers le brut du fichier, affiché par une page de
+	// code ; vide, aucun lien.
+	RawURL string
 }
 
 type pageData struct {
 	Title         string
 	CSS           template.CSS
+	FrontMatter   template.HTML
 	Content       template.HTML
 	MermaidBundle template.JS
 	MermaidInit   template.JS
@@ -78,33 +86,44 @@ func New() *Renderer {
 }
 
 func (r *Renderer) Render(content []byte, opts Options) ([]byte, error) {
+	frontMatter, body, hasFrontMatter := SplitFrontMatter(content)
+
 	var rendered bytes.Buffer
-	if err := r.markdown.Convert(content, &rendered); err != nil {
+	if err := r.markdown.Convert(body, &rendered); err != nil {
 		return nil, fmt.Errorf("convert markdown: %w", err)
 	}
 
-	hasMermaid := containsMermaidFence(content)
+	data := r.newPageData(rendered.String(), opts)
+	if hasFrontMatter {
+		data.FrontMatter = template.HTML(renderFrontMatter(frontMatter))
+	}
+	if containsMermaidFence(content) {
+		data.MermaidBundle = template.JS(assets.MermaidJS())
+		data.MermaidInit = template.JS(mermaidInitScript())
+	}
+	return r.executePage(data)
+}
 
+// newPageData prépare la page autour d'un contenu déjà rendu en HTML.
+func (r *Renderer) newPageData(content string, opts Options) pageData {
 	reloadScript := ""
 	if opts.LiveReload {
 		endpoint := opts.ReloadEndpoint
 		if endpoint == "" {
 			endpoint = "/ws"
 		}
-		reloadScript = liveReloadScript(endpoint)
+		reloadScript = liveReloadScript(endpoint, opts.ReloadPath)
 	}
 
-	data := pageData{
+	return pageData{
 		Title:        defaultString(opts.Title, "mdview"),
 		CSS:          r.pageCSS,
-		Content:      template.HTML(rendered.String()),
+		Content:      template.HTML(content),
 		ReloadScript: template.HTML(reloadScript),
 	}
-	if hasMermaid {
-		data.MermaidBundle = template.JS(assets.MermaidJS())
-		data.MermaidInit = template.JS(mermaidInitScript())
-	}
+}
 
+func (r *Renderer) executePage(data pageData) ([]byte, error) {
 	var output bytes.Buffer
 	if err := r.pageTmpl.Execute(&output, data); err != nil {
 		return nil, fmt.Errorf("render HTML page: %w", err)
@@ -163,19 +182,28 @@ func buildHighlightCSS() (string, error) {
 	return strings.Join(blocks, "\n\n"), nil
 }
 
-func liveReloadScript(endpoint string) string {
+// liveReloadScript ouvre le WebSocket et recharge la page sur un message
+// `change` qui porte son chemin, regroupés sur 100 ms : un éditeur écrit
+// souvent en plusieurs fois.
+func liveReloadScript(endpoint string, path string) string {
 	return fmt.Sprintf(`<script>
 (function () {
   var timer = null;
+  var pagePath = %s;
+  var pending = null;
 
   function connect() {
     var scheme = window.location.protocol === "https:" ? "wss://" : "ws://";
-    var socket = new WebSocket(scheme + window.location.host + %q);
+    var socket = new WebSocket(scheme + window.location.host + %s);
 
     socket.onmessage = function (event) {
-      if (event.data === "reload") {
-        window.location.reload();
+      var msg;
+      try { msg = JSON.parse(event.data); } catch (e) { return; }
+      if (msg.type !== "change" || msg.path !== pagePath) {
+        return;
       }
+      window.clearTimeout(pending);
+      pending = window.setTimeout(function () { window.location.reload(); }, 100);
     };
 
     socket.onclose = function () {
@@ -189,7 +217,17 @@ func liveReloadScript(endpoint string) string {
 
   connect();
 })();
-</script>`, endpoint)
+</script>`, jsString(path), jsString(endpoint))
+}
+
+// jsString écrit une chaîne JavaScript sûre dans un <script> : json.Marshal
+// échappe <, > et &.
+func jsString(value string) string {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return `""`
+	}
+	return string(encoded)
 }
 
 func containsMermaidFence(content []byte) bool {

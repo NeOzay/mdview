@@ -12,6 +12,9 @@ test.md
 *.so
 *.dylib
 
+# Local build (go build -o bin/mdview .), linked from ~/.local/bin/mdview
+/bin/
+
 # Test binary, built with `go test -c`
 *.test
 

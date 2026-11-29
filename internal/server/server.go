@@ -5,13 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
+	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -31,33 +33,20 @@ type Config struct {
 
 type Server struct {
 	rootPath   string
+	realRoot   string
 	targetFile string
 	fileMode   bool
 	version    string
 	renderer   *renderer.Renderer
-	indexTmpl  *template.Template
+	appTmpl    *template.Template
 	listener   net.Listener
 	httpServer *http.Server
 	hub        *hub
 	watcher    *watcher.Watcher
-}
-
-type indexData struct {
-	Title    string
-	Heading  string
-	Subtitle string
-	Entries  []indexEntry
-}
-
-type indexEntry struct {
-	Name string
-	URL  string
-	Icon string
-	Kind string
-}
-
-var websocketUpgrader = websocket.Upgrader{
-	CheckOrigin: func(*http.Request) bool { return true },
+	// allowedHosts porte les noms admis dans l'en-tête Host et l'origine
+	// WebSocket (security.go).
+	allowedHosts map[string]bool
+	upgrader     websocket.Upgrader
 }
 
 func New(cfg Config) (*Server, error) {
@@ -69,13 +58,18 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("stat path: %w", err)
 	}
+	if err := checkServedTarget(cfg.Path); err != nil {
+		return nil, err
+	}
 
 	s := &Server{
-		version:   cfg.Version,
-		renderer:  cfg.Renderer,
-		indexTmpl: template.Must(template.New("index").Parse(assets.IndexTemplate())),
-		hub:       newHub(),
+		version:  cfg.Version,
+		renderer: cfg.Renderer,
+		appTmpl:  template.Must(template.New("app").Parse(assets.AppTemplate())),
+		hub:      newHub(),
 	}
+	s.allowedHosts = allowedHostSet(cfg.Host)
+	s.upgrader = websocket.Upgrader{CheckOrigin: s.checkOrigin}
 
 	if info.IsDir() {
 		s.rootPath = cfg.Path
@@ -84,10 +78,11 @@ func New(cfg Config) (*Server, error) {
 		s.targetFile = cfg.Path
 		s.rootPath = filepath.Dir(cfg.Path)
 	}
+	if s.realRoot, err = filepath.EvalSymlinks(s.rootPath); err != nil {
+		return nil, fmt.Errorf("resolve root: %w", err)
+	}
 
-	fileWatcher, err := watcher.New(cfg.Path, func(string) {
-		s.hub.BroadcastReload()
-	})
+	fileWatcher, err := watcher.New(cfg.Path, s.onFileEvent)
 	if err != nil {
 		return nil, fmt.Errorf("create watcher: %w", err)
 	}
@@ -100,17 +95,40 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.listener = listener
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/ws", s.handleWebSocket)
-	mux.HandleFunc("/", s.handleRequest)
-
 	s.httpServer = &http.Server{
 		Addr:              listenAddr(cfg.Host, actualPort),
-		Handler:           mux,
+		Handler:           s.handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
 	return s, nil
+}
+
+// onFileEvent traduit un événement du watcher en messages du hub : `change`
+// porte le chemin d'URL du fichier, `tree` suit une création, une suppression
+// ou un renommage. Un chemin refusé ne se diffuse pas.
+func (s *Server) onFileEvent(event watcher.Event) {
+	rel, err := filepath.Rel(s.rootPath, event.Path)
+	if err != nil || escapesRoot(rel) || isDeniedPath(rel) {
+		return
+	}
+	s.hub.Broadcast(message{Type: msgChange, Path: "/" + filepath.ToSlash(rel)})
+	if event.Tree && !s.fileMode {
+		s.hub.Broadcast(message{Type: msgTree})
+	}
+}
+
+// handler rend le routeur enveloppé par le garde : toute route s'enregistre
+// ici, et rien ne s'enregistre hors du garde.
+func (s *Server) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ws", s.handleWebSocket)
+	mux.HandleFunc("/api/tree", s.handleTree)
+	mux.HandleFunc("/api/files", s.handleFiles)
+	mux.HandleFunc("/api/chantiers", s.handleChantiers)
+	mux.HandleFunc(shellPrefix, s.handleShellFile)
+	mux.HandleFunc("/", s.handleRequest)
+	return s.guard(mux)
 }
 
 func (s *Server) Run(ctx context.Context) error {
@@ -145,7 +163,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 }
 
 func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocketUpgrader.Upgrade(w, r, nil)
+	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
 	}
@@ -178,12 +196,21 @@ func (s *Server) handleFileMode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.renderMarkdownFile(w, r, s.targetFile, filepath.Base(s.targetFile))
+	s.renderMarkdownFile(w, r, s.targetFile, filepath.Base(s.targetFile), "/"+filepath.Base(s.targetFile))
 }
 
 func (s *Server) handleDirectoryMode(w http.ResponseWriter, r *http.Request) {
-	resolvedPath, err := resolvePath(s.rootPath, r.URL.Path)
+	if r.URL.Path == "/" {
+		s.renderShell(w)
+		return
+	}
+
+	resolvedPath, err := s.resolve(r.URL.Path)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			http.NotFound(w, r)
+			return
+		}
 		http.Error(w, "invalid path", http.StatusBadRequest)
 		return
 	}
@@ -199,28 +226,117 @@ func (s *Server) handleDirectoryMode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if info.IsDir() {
-		if !strings.HasSuffix(r.URL.Path, "/") {
-			target := r.URL.Path + "/"
-			if r.URL.RawQuery != "" {
-				target += "?" + r.URL.RawQuery
-			}
-			http.Redirect(w, r, target, http.StatusMovedPermanently)
-			return
+		// Un répertoire s'ouvre dans l'arbre du shell : /x/ renvoie vers /#/x/.
+		target := r.URL.EscapedPath()
+		if !strings.HasSuffix(target, "/") {
+			target += "/"
 		}
+		http.Redirect(w, r, "/#"+target, http.StatusMovedPermanently)
+		return
+	}
 
-		s.renderDirectoryIndex(w, r, resolvedPath)
+	if _, raw := r.URL.Query()["raw"]; raw {
+		serveRaw(w, r, resolvedPath, info)
 		return
 	}
 
 	if isMarkdownFile(resolvedPath) {
-		s.renderMarkdownFile(w, r, resolvedPath, filepath.Base(resolvedPath))
+		s.renderMarkdownFile(w, r, resolvedPath, filepath.Base(resolvedPath), r.URL.Path)
 		return
 	}
 
-	http.ServeFile(w, r, resolvedPath)
+	s.serveFile(w, r, resolvedPath, info)
 }
 
-func (s *Server) renderMarkdownFile(w http.ResponseWriter, r *http.Request, filePath string, title string) {
+// serveRaw sert le fichier tel quel, en texte brut : rien de servi ne
+// s'exécute dans l'origine de mdview, un .html pas plus qu'un autre.
+func serveRaw(w http.ResponseWriter, r *http.Request, filePath string, info os.FileInfo) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		http.Error(w, "failed to read file", http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+}
+
+// serveFile rend un fichier texte en page colorée, ou sert un autre fichier
+// sous le type de son extension, sans laisser le navigateur le deviner.
+func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, filePath string, info os.FileInfo) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		http.Error(w, "failed to read file", http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
+
+	head := make([]byte, renderer.SniffSize)
+	n, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		http.Error(w, "failed to read file", http.StatusInternalServerError)
+		return
+	}
+	head = head[:n]
+
+	if renderer.IsText(filePath, head) {
+		s.renderCodeFile(w, r, f, info)
+		return
+	}
+
+	contentType := mime.TypeByExtension(strings.ToLower(filepath.Ext(filePath)))
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if strings.HasPrefix(contentType, "image/svg") {
+		// Un SVG ouvert seul est un document : ses scripts ne tournent pas.
+		w.Header().Set("Content-Security-Policy", "sandbox")
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		http.Error(w, "failed to read file", http.StatusInternalServerError)
+		return
+	}
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+}
+
+func (s *Server) renderCodeFile(w http.ResponseWriter, r *http.Request, f *os.File, info os.FileInfo) {
+	opts := renderer.Options{
+		Title:          info.Name(),
+		LiveReload:     true,
+		ReloadEndpoint: "/ws",
+		ReloadPath:     r.URL.Path,
+		RawURL:         (&url.URL{Path: r.URL.Path, RawQuery: "raw"}).String(),
+	}
+
+	var rendered []byte
+	var err error
+	if info.Size() > renderer.MaxCodeSize {
+		rendered, err = s.renderer.RenderTooLarge(info.Name(), info.Size(), opts)
+	} else {
+		var content []byte
+		if _, err = f.Seek(0, io.SeekStart); err == nil {
+			content, err = io.ReadAll(f)
+		}
+		if err == nil {
+			rendered, err = s.renderer.RenderCode(content, info.Name(), opts)
+		}
+	}
+	if err != nil {
+		http.Error(w, "failed to render file", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(rendered)
+}
+
+// renderMarkdownFile rend un Markdown ; reloadPath est le chemin dont un
+// message `change` recharge la page.
+func (s *Server) renderMarkdownFile(w http.ResponseWriter, r *http.Request, filePath string, title string, reloadPath string) {
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		http.Error(w, "failed to read file", http.StatusInternalServerError)
@@ -231,6 +347,7 @@ func (s *Server) renderMarkdownFile(w http.ResponseWriter, r *http.Request, file
 		Title:          title,
 		LiveReload:     true,
 		ReloadEndpoint: "/ws",
+		ReloadPath:     reloadPath,
 	})
 	if err != nil {
 		http.Error(w, "failed to render markdown", http.StatusInternalServerError)
@@ -239,80 +356,6 @@ func (s *Server) renderMarkdownFile(w http.ResponseWriter, r *http.Request, file
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write(rendered)
-}
-
-func (s *Server) renderDirectoryIndex(w http.ResponseWriter, r *http.Request, directoryPath string) {
-	entries, err := os.ReadDir(directoryPath)
-	if err != nil {
-		http.Error(w, "failed to read directory", http.StatusInternalServerError)
-		return
-	}
-
-	currentURLPath := strings.TrimSuffix(r.URL.Path, "/")
-	listing := make([]indexEntry, 0, len(entries)+1)
-	if directoryPath != s.rootPath {
-		parentURL := path.Dir(currentURLPath)
-		if parentURL == "." {
-			parentURL = "/"
-		}
-		if !strings.HasSuffix(parentURL, "/") {
-			parentURL += "/"
-		}
-
-		listing = append(listing, indexEntry{
-			Name: "..",
-			URL:  parentURL,
-			Icon: "↩",
-			Kind: "parent",
-		})
-	}
-
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].IsDir() != entries[j].IsDir() {
-			return entries[i].IsDir()
-		}
-		return strings.ToLower(entries[i].Name()) < strings.ToLower(entries[j].Name())
-	})
-
-	for _, entry := range entries {
-		entryURL := path.Join(r.URL.Path, entry.Name())
-		icon := "📄"
-		kind := "file"
-		if entry.IsDir() {
-			entryURL += "/"
-			icon = "📁"
-			kind = "folder"
-		}
-
-		listing = append(listing, indexEntry{
-			Name: entry.Name(),
-			URL:  entryURL,
-			Icon: icon,
-			Kind: kind,
-		})
-	}
-
-	relativeLabel, err := filepath.Rel(s.rootPath, directoryPath)
-	if err != nil {
-		relativeLabel = "."
-	}
-	if relativeLabel == "." {
-		relativeLabel = "/"
-	} else {
-		relativeLabel = "/" + filepath.ToSlash(relativeLabel)
-	}
-
-	data := indexData{
-		Title:    "mdview",
-		Heading:  relativeLabel,
-		Subtitle: fmt.Sprintf("Browsing %s with mdview %s", s.rootPath, s.version),
-		Entries:  listing,
-	}
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.indexTmpl.Execute(w, data); err != nil {
-		http.Error(w, "failed to render directory", http.StatusInternalServerError)
-	}
 }
 
 func resolvePath(root string, requestPath string) (string, error) {

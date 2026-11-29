@@ -1,6 +1,9 @@
 package assets
 
-import _ "embed"
+import (
+	"embed"
+	"io/fs"
+)
 
 var (
 	//go:embed github-markdown.css
@@ -12,9 +15,22 @@ var (
 	//go:embed templates/page.html
 	pageTemplate string
 
-	//go:embed templates/index.html
-	indexTemplate string
+	//go:embed app.html
+	appTemplate string
+
+	//go:embed app.js app.css logic.mjs
+	shellFiles embed.FS
 )
+
+// AppTemplate est la page du shell, gabarit html/template.
+func AppTemplate() string {
+	return appTemplate
+}
+
+// ShellFiles sont les fichiers statiques du shell, servis sous /_mdview/.
+func ShellFiles() fs.FS {
+	return shellFiles
+}
 
 func GitHubMarkdownCSS() string {
 	return githubMarkdownCSS
@@ -26,8 +42,4 @@ func MermaidJS() string {
 
 func PageTemplate() string {
 	return pageTemplate
-}
-
-func IndexTemplate() string {
-	return indexTemplate
 }

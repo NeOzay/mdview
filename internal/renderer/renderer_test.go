@@ -154,3 +154,42 @@ func TestRenderFenceWithUnknownLanguageIsNotHighlighted(t *testing.T) {
 		t.Fatalf("expected fences with an unknown language to bypass syntax highlighting")
 	}
 }
+
+func TestLiveReloadScriptFiltersOnPagePath(t *testing.T) {
+	output, err := New().Render([]byte("x"), Options{LiveReload: true, ReloadPath: "/docs/a.md"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(output)
+	for _, c := range []string{`var pagePath = "/docs/a.md";`, `msg.type !== "change" || msg.path !== pagePath`, `JSON.parse(event.data)`} {
+		if !strings.Contains(html, c) {
+			t.Errorf("expected reload script to contain %q", c)
+		}
+	}
+	if strings.Contains(html, `"reload"`) {
+		t.Errorf("expected the old reload message to be gone")
+	}
+}
+
+func TestLiveReloadScriptEscapesPath(t *testing.T) {
+	output, err := New().Render([]byte("x"), Options{LiveReload: true, ReloadPath: "/</script><script>alert(1)//x.md"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(output), "</script><script>alert(1)") {
+		t.Fatalf("expected the page path to be escaped in the script")
+	}
+}
+
+func TestPageHidesToolbarWhenEmbedded(t *testing.T) {
+	output, err := New().Render([]byte("x"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(output)
+	for _, c := range []string{`window.self !== window.top`, `classList.add("embedded")`, `.embedded .page-toolbar`} {
+		if !strings.Contains(html, c) {
+			t.Errorf("expected page to contain %q", c)
+		}
+	}
+}
