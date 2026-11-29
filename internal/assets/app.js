@@ -9,9 +9,12 @@ import {
   closeTab,
   decodePath,
   defaultSideWidth,
+  dropIndex,
   emptyTabs,
   encodePath,
   hashToPath,
+  homeOf,
+  moveTab,
   navigateTab,
   openTab,
   parseLayout,
@@ -19,8 +22,11 @@ import {
   pinTab,
   resolveLink,
   restoreTabs,
+  revealLayout,
   searchFiles,
   serializeTabs,
+  servedDirs,
+  toServedPath,
 } from "./logic.mjs";
 
 // Icônes des boutons, en SVG tracé à la couleur du texte.
@@ -365,11 +371,12 @@ function collapseDir(path) {
   dir.li.setAttribute("aria-expanded", "false");
 }
 
-// revealPath déplie l'arbre jusqu'au fichier ou au répertoire donné.
+// revealPath déplie l'arbre jusqu'au fichier ou au répertoire donné, et
+// rend sa ligne (null si un répertoire du chemin manque).
 async function revealPath(path) {
   for (const dirPath of ancestors(path)) {
     if (!(await expandDir(dirPath))) {
-      return;
+      return null;
     }
   }
   if (path.endsWith("/")) {
@@ -377,6 +384,36 @@ async function revealPath(path) {
   }
   const row = treeRoot.querySelector(`[data-file="${CSS.escape(path)}"], [data-dir="${CSS.escape(path)}"]`);
   row?.scrollIntoView({ block: "nearest" });
+  return row;
+}
+
+// revealDir montre un répertoire, sans onglet : arbre rendu visible (ou
+// tiroir ouvert), répertoire déplié, ligne sélectionnée qui clignote. L'ancre
+// revient ensuite à l'onglet actif, pour qu'un second clic sur le même
+// répertoire déclenche de nouveau hashchange.
+async function revealDir(path) {
+  const next = revealLayout(layout, narrowQuery.matches);
+  const persist = next.hidden !== layout.hidden;
+  layout.hidden = next.hidden;
+  drawerOpen = next.drawerOpen;
+  applyLayout(persist);
+
+  const row = await revealPath(path);
+  syncHash();
+  if (!row) {
+    return;
+  }
+  for (const item of treeRoot.querySelectorAll('[aria-selected="true"]')) {
+    item.removeAttribute("aria-selected");
+  }
+  row.parentElement.setAttribute("aria-selected", "true");
+  row.focus({ preventScroll: true });
+  // La ligne et le contenu du répertoire clignotent ensemble.
+  const item = row.parentElement;
+  item.classList.remove("flash");
+  void item.offsetWidth; // relance l'animation d'une révélation précédente
+  item.classList.add("flash");
+  row.addEventListener("animationend", () => item.classList.remove("flash"), { once: true });
 }
 
 function markCurrent(path) {
@@ -443,10 +480,10 @@ function setTabs(next) {
 }
 
 // openPath ouvre un fichier selon le mode d'openTab (« preview »,
-// « pinned », « current ») ; un répertoire se déplie dans l'arbre.
+// « pinned », « current ») ; un répertoire se révèle dans l'arbre.
 function openPath(path, mode) {
   if (path.endsWith("/")) {
-    revealPath(path);
+    revealDir(path);
     return;
   }
   closeDrawer();
@@ -537,6 +574,15 @@ tabBar.addEventListener(
   { passive: false },
 );
 
+// syncHash remet l'ancre au chemin de l'onglet actif.
+function syncHash() {
+  const current = activeTab(tabs);
+  const hash = current ? pathToHash(current.path) : "";
+  if (window.location.hash !== hash) {
+    history.replaceState(null, "", hash || window.location.pathname);
+  }
+}
+
 // sync applique l'état des onglets : iframes, barre, ancre, arbre, mémoire.
 function sync() {
   const open = new Set(tabs.tabs.map((tab) => tab.id));
@@ -555,10 +601,7 @@ function sync() {
   empty.hidden = Boolean(current);
   renderTabBar();
 
-  const hash = current ? pathToHash(current.path) : "";
-  if (window.location.hash !== hash) {
-    history.replaceState(null, "", hash || window.location.pathname);
-  }
+  syncHash();
   document.title = (current ? baseName(current.path) : rootName) + " — mdview";
   if (current) {
     markCurrent(current.path);
@@ -604,6 +647,161 @@ tabBar.addEventListener("auxclick", (event) => {
   }
 });
 
+// ---- Glisser un onglet ----
+//
+// Événements pointeur, sans l'API de glisser-déposer (absente sur Chrome
+// Android). À la souris, le glissement part au-delà de dragThreshold : en
+// deçà, clic, double-clic et clic du milieu restent ce qu'ils sont. Au
+// doigt, il faut d'abord tenir l'onglet touchHold ms : un geste immédiat fait
+// défiler la barre.
+
+const dragThreshold = 5;
+const touchHold = 400;
+let drag = null;
+let swallowClick = false;
+
+tabBar.addEventListener("pointerdown", (event) => {
+  if (drag) {
+    endDrag(); // pressé puis relâché hors de la barre : jamais terminé
+  }
+  const item = event.target.closest("[data-tab]");
+  if (!item || event.button !== 0 || event.target.closest("[data-close]")) {
+    return;
+  }
+  const touch = event.pointerType !== "mouse";
+  drag = {
+    id: Number(item.dataset.tab),
+    item,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    armed: !touch,
+    moving: false,
+    timer: null,
+    others: [],
+    centers: [],
+    index: 0,
+  };
+  if (touch) {
+    drag.timer = window.setTimeout(() => {
+      drag.armed = true;
+      item.classList.add("tab-held");
+    }, touchHold);
+  }
+});
+
+tabBar.addEventListener("pointermove", (event) => {
+  if (!drag || event.pointerId !== drag.pointerId) {
+    return;
+  }
+  if (event.pointerType === "mouse" && event.buttons === 0) {
+    // Bouton relâché hors de la barre (dans la page, par exemple) avant le
+    // seuil : la barre n'a pas vu le relâchement.
+    endDrag();
+    return;
+  }
+  const dx = event.clientX - drag.startX;
+  if (!drag.moving) {
+    if (Math.abs(dx) <= dragThreshold) {
+      return;
+    }
+    if (!drag.armed) {
+      endDrag(); // doigt parti avant la tenue : la barre défile
+      return;
+    }
+    startDrag();
+  }
+  drag.item.style.transform = `translateX(${dx}px)`;
+  markDrop(dropIndex(drag.centers, event.clientX));
+});
+
+// startDrag prend le pointeur et relève le milieu des autres onglets, à leur
+// place d'avant le glissement.
+function startDrag() {
+  const { item } = drag;
+  drag.moving = true;
+  item.setPointerCapture(drag.pointerId);
+  drag.others = [...tabBar.children].filter((el) => el !== item);
+  drag.centers = drag.others.map((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.left + rect.width / 2;
+  });
+  item.classList.add("tab-drag");
+  tabBar.classList.add("tab-dragging");
+}
+
+// markDrop montre où l'onglet tombera : un trait avant l'onglet qui le
+// suivra, ou après le dernier.
+function markDrop(index) {
+  drag.index = index;
+  for (const el of drag.others) {
+    el.classList.remove("tab-drop-before", "tab-drop-after");
+  }
+  if (index < drag.others.length) {
+    drag.others[index].classList.add("tab-drop-before");
+  } else {
+    drag.others.at(-1)?.classList.add("tab-drop-after");
+  }
+}
+
+function endDrag(drop = false) {
+  const { item, moving, id, index } = drag;
+  window.clearTimeout(drag.timer);
+  if (item.hasPointerCapture(drag.pointerId)) {
+    item.releasePointerCapture(drag.pointerId);
+  }
+  for (const el of drag.others) {
+    el.classList.remove("tab-drop-before", "tab-drop-after");
+  }
+  item.classList.remove("tab-drag", "tab-held");
+  item.style.transform = "";
+  tabBar.classList.remove("tab-dragging");
+  drag = null;
+  if (moving && drop) {
+    // Le clic qui suit le relâchement n'active pas l'onglet une seconde fois.
+    swallowClick = true;
+    window.setTimeout(() => {
+      swallowClick = false;
+    }, 0);
+    setTabs(moveTab(tabs, id, index));
+  }
+}
+
+tabBar.addEventListener("pointerup", (event) => {
+  if (drag && event.pointerId === drag.pointerId) {
+    endDrag(true);
+  }
+});
+tabBar.addEventListener("pointercancel", (event) => {
+  if (drag && event.pointerId === drag.pointerId) {
+    endDrag();
+  }
+});
+tabBar.addEventListener(
+  "click",
+  (event) => {
+    if (swallowClick) {
+      swallowClick = false;
+      event.stopPropagation();
+    }
+  },
+  true,
+);
+// Onglet tenu au doigt : ni défilement, ni menu contextuel.
+tabBar.addEventListener(
+  "touchmove",
+  (event) => {
+    if (drag?.armed) {
+      event.preventDefault();
+    }
+  },
+  { passive: false },
+);
+tabBar.addEventListener("contextmenu", (event) => {
+  if (drag?.armed) {
+    event.preventDefault();
+  }
+});
+
 // onFrameLoad suit une navigation faite dans la page d'un onglet.
 function onFrameLoad(id, frame) {
   let location;
@@ -616,12 +814,12 @@ function onFrameLoad(id, frame) {
     return;
   }
   if (location.pathname === "/") {
-    // Un répertoire a mené au shell (/x/ → /#/x/) : il se déplie dans
+    // Un répertoire a mené au shell (/x/ → /#/x/) : il se révèle dans
     // l'arbre, la page précédente revient.
     const dir = hashToPath(location.hash);
     frame.contentWindow.history.back();
     if (dir) {
-      revealPath(dir);
+      revealDir(dir);
     }
     return;
   }
@@ -636,9 +834,9 @@ function onFrameLoad(id, frame) {
 }
 
 // wireFrame relaie les raccourcis au shell et intercepte les liens internes :
-// clic simple dans l'onglet courant, Ctrl+clic dans un nouvel onglet
-// définitif ; un lien externe s'ouvre hors de mdview. Le clic du milieu
-// reste au navigateur.
+// clic simple en aperçu (l'onglet d'aperçu passe au lien, ou s'ouvre à côté
+// de l'onglet courant), Ctrl+clic dans un nouvel onglet définitif ; un lien
+// externe s'ouvre hors de mdview. Le clic du milieu reste au navigateur.
 function wireFrame(frame) {
   let win;
   try {
@@ -659,6 +857,7 @@ function wireFrame(frame) {
   });
 
   const pagePath = () => decodePath(win.location.pathname);
+  linkPaths(win.document, pagePath());
   function onLink(event, newTab) {
     if (event.defaultPrevented) {
       return;
@@ -683,13 +882,97 @@ function wireFrame(frame) {
       return; // ancre dans la même page
     }
     event.preventDefault();
-    openPath(target.path, newTab ? "pinned" : "current");
+    openPath(target.path, newTab ? "pinned" : "preview");
   }
   win.document.addEventListener("click", (event) => {
     if (event.button === 0) {
       onLink(event, event.ctrlKey || event.metaKey);
     }
   });
+}
+
+// ---- Chemins cités dans une page ----
+//
+// Un chemin écrit en code en ligne, ou seul dans une valeur du front matter,
+// devient un lien quand il désigne un fichier ou un répertoire servi
+// (toServedPath). Le lien passe par onLink comme tout lien de page : clic
+// en aperçu, Ctrl+clic en onglet définitif, répertoire révélé.
+// Les blocs de code (pre) ne sont jamais lus.
+
+const rootPath = document.querySelector(".side-name")?.title || "";
+const rootHome = homeOf(rootPath);
+let servedFiles = new Set();
+let servedDirSet = new Set();
+
+const pathStyle = `
+.markdown-body a.mdview-path {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 2px;
+}
+.markdown-body a.mdview-path:hover {
+  text-decoration-style: solid;
+  text-decoration-color: currentColor;
+}
+`;
+
+// linkPaths relie les chemins d'une page. Un élément déjà relié est dans un
+// lien et n'est plus jugé ; un chemin pas encore relié l'est au prochain
+// passage, quand la liste des fichiers change.
+function linkPaths(doc, pagePath) {
+  const body = doc.querySelector(".markdown-body");
+  if (!body || servedFiles.size === 0) {
+    return;
+  }
+  if (!doc.getElementById("mdview-path-style")) {
+    const style = doc.createElement("style");
+    style.id = "mdview-path-style";
+    style.textContent = pathStyle;
+    doc.head.append(style);
+  }
+  const context = { pagePath, root: rootPath, home: rootHome, files: servedFiles, dirs: servedDirSet };
+  const wrap = (node, target) => {
+    const link = doc.createElement("a");
+    link.className = "mdview-path";
+    link.href = encodePath(target);
+    link.title = target;
+    node.replaceWith(link);
+    link.append(node);
+  };
+  for (const code of body.querySelectorAll("code")) {
+    const target = code.closest("pre, a") ? null : toServedPath(code.textContent, context);
+    if (target) {
+      wrap(code, target);
+    }
+  }
+  // Une valeur chaîne du front matter n'est pas en code : la cellule entière
+  // est le candidat.
+  for (const cell of body.querySelectorAll(".frontmatter td")) {
+    const target = cell.childElementCount === 0 ? toServedPath(cell.textContent, context) : null;
+    if (target) {
+      const text = doc.createElement("span");
+      text.textContent = cell.textContent;
+      cell.replaceChildren(text);
+      wrap(text, target);
+    }
+  }
+}
+
+// relinkFrames repasse sur les pages ouvertes : la liste des fichiers a changé.
+function relinkFrames() {
+  for (const frame of frames.values()) {
+    let win;
+    try {
+      win = frame.contentWindow;
+      if (win.location.origin !== window.location.origin || win.location.pathname === "/") {
+        continue;
+      }
+    } catch {
+      continue;
+    }
+    linkPaths(win.document, decodePath(win.location.pathname));
+  }
 }
 
 function onHashChange() {
@@ -727,6 +1010,9 @@ async function loadFiles() {
     const data = await response.json();
     fileList = data.files;
     fileListTruncated = data.truncated;
+    servedFiles = new Set(fileList);
+    servedDirSet = servedDirs(fileList);
+    relinkFrames();
     if (!palette.hidden) {
       runSearch();
     }
@@ -977,7 +1263,7 @@ async function start() {
   loadFiles();
   loadChantiers();
   if (initial && initial.endsWith("/")) {
-    await revealPath(initial);
+    await revealDir(initial);
   }
   connect();
 }

@@ -10,6 +10,10 @@ source = "demande de l'utilisateur après la Clôture de mdview-pipeline"
 Pouvoir déplacer un onglet par glisser-déposer dans la barre d'onglets, comme dans un IDE. Le
 nouvel ordre se garde au rechargement, avec le reste de l'état des onglets.
 
+## Fait le
+
+2026-11-29, Chantier `liseuse-navigation` : `.claude/implementation/done/2026-11-29-liseuse-navigation.md`.
+
 ## Références
 
 - État des onglets et ses opérations pures : `internal/assets/logic.mjs` (`emptyTabs`,

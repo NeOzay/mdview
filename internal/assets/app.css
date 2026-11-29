@@ -114,6 +114,48 @@ body {
   color: var(--fg-muted);
 }
 
+.tab {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Glisser un onglet : il suit le pointeur, un trait marque sa place. */
+.tabs.tab-dragging {
+  cursor: grabbing;
+}
+
+.tab-held,
+.tab-drag {
+  background: var(--hover);
+}
+
+.tab-drag {
+  position: relative;
+  z-index: 1;
+  opacity: 0.85;
+}
+
+.tab.tab-drop-before {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.tab.tab-drop-after {
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+
+.tab[aria-selected="true"].tab-drop-before {
+  box-shadow:
+    inset 0 2px 0 var(--accent),
+    inset 2px 0 0 var(--accent);
+}
+
+.tab[aria-selected="true"].tab-drop-after {
+  box-shadow:
+    inset 0 2px 0 var(--accent),
+    inset -2px 0 0 var(--accent);
+}
+
 .tab:first-child {
   border-left: 1px solid var(--border);
 }
@@ -431,6 +473,47 @@ body {
 .tree-row[aria-current="page"] {
   background: var(--active);
   color: var(--accent);
+}
+
+[aria-selected="true"] > .tree-row:not([aria-current]) {
+  background: var(--hover);
+}
+
+/* Répertoire révélé par l'ancre : sa ligne et son contenu clignotent
+   brièvement. */
+.tree-dir.flash > .tree-row,
+.tree-dir.flash > [role="group"] {
+  animation: tree-flash 1s ease-in-out;
+}
+
+/* --active est trop pâle pour se voir sur un fond : la couleur du
+   clignotement part de l'accent. */
+@keyframes tree-flash {
+  0%,
+  50%,
+  100% {
+    background: transparent;
+  }
+  25%,
+  75% {
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tree-dir.flash > .tree-row,
+  .tree-dir.flash > [role="group"] {
+    animation: tree-fade 1s ease-out;
+  }
+}
+
+@keyframes tree-fade {
+  from {
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+  to {
+    background: transparent;
+  }
 }
 
 .tree-chevron {

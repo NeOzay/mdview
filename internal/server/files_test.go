@@ -112,3 +112,27 @@ func TestLargeTextFileLinksToRaw(t *testing.T) {
 		t.Fatalf("expected a too-large page without highlighting")
 	}
 }
+
+func TestMissingFileShowsNotFoundPage(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "a.md"), "x")
+	writeFile(t, filepath.Join(root, ".env"), "SECRET=1")
+	h := newTestServer(t, root, "").handler()
+
+	for _, target := range []string{"/absent.md", "/dossier/absent.md", "/.env", "/<b>x.md"} {
+		rec := fetch(t, h, http.MethodGet, target)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s: code = %d, want 404", target, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "Ce fichier n'existe pas.") {
+			t.Errorf("%s: body = %q, want the not-found message", target, body)
+		}
+		if strings.Contains(body, "SECRET") || strings.Contains(body, "<b>") {
+			t.Errorf("%s: body leaks or is not escaped: %q", target, body)
+		}
+	}
+	if rec := fetch(t, h, http.MethodHead, "/absent.md"); rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
+		t.Errorf("HEAD /absent.md: code = %d, body = %d bytes", rec.Code, rec.Body.Len())
+	}
+}

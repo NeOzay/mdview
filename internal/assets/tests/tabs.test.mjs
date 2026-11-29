@@ -5,7 +5,9 @@ import {
   activateTab,
   activeTab,
   closeTab,
+  dropIndex,
   emptyTabs,
+  moveTab,
   navigateTab,
   openTab,
   pinTab,
@@ -119,4 +121,39 @@ test("sérialisation et restauration, aperçu compris", () => {
   assert.deepEqual(paths(dirty), ["/a.md", "/b.md"]);
   assert.equal(activeTab(dirty).path, "/b.md");
   assert.deepEqual(previews(dirty), []);
+});
+
+test("moveTab déplace un onglet, actif et aperçu inchangés", () => {
+  let s = activateTab(threePinned(), 2);
+  s = openTab(s, "/apercu.md", "preview"); // a, b, apercu, c ; actif : apercu
+  const active = s.active;
+  let moved = moveTab(s, 4, 0);
+  assert.deepEqual(paths(moved), ["/apercu.md", "/a.md", "/b.md", "/c.md"]);
+  assert.equal(moved.active, active);
+  assert.deepEqual(previews(moved), ["/apercu.md"]);
+  moved = moveTab(s, 1, 3);
+  assert.deepEqual(paths(moved), ["/b.md", "/apercu.md", "/c.md", "/a.md"]);
+  assert.deepEqual(paths(moveTab(s, 1, 99)), ["/b.md", "/apercu.md", "/c.md", "/a.md"]); // borné à droite
+  assert.deepEqual(paths(moveTab(s, 3, -5)), ["/c.md", "/a.md", "/b.md", "/apercu.md"]); // borné à gauche
+  assert.equal(moveTab(s, 2, 1), s); // déjà à sa place
+  assert.equal(moveTab(s, 99, 0), s); // id inconnu
+});
+
+test("dropIndex place l'onglet d'après le milieu des autres", () => {
+  const centers = [50, 150, 250];
+  assert.equal(dropIndex(centers, 10), 0);
+  assert.equal(dropIndex(centers, 51), 1);
+  assert.equal(dropIndex(centers, 200), 2);
+  assert.equal(dropIndex(centers, 400), 3);
+  assert.equal(dropIndex([], 100), 0);
+});
+
+test("l'ordre choisi survit à la sérialisation", () => {
+  let s = activateTab(threePinned(), 2);
+  s = openTab(s, "/apercu.md", "preview");
+  s = moveTab(s, 3, 0);
+  const restored = restoreTabs(serializeTabs(s));
+  assert.deepEqual(paths(restored), ["/c.md", "/a.md", "/b.md", "/apercu.md"]);
+  assert.deepEqual(previews(restored), ["/apercu.md"]);
+  assert.equal(activeTab(restored).path, "/apercu.md");
 });

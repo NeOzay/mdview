@@ -11,6 +11,7 @@ import {
   parseLayout,
   pathToHash,
   resolveLink,
+  revealLayout,
 } from "../logic.mjs";
 
 test("encodePath et decodePath se répondent", () => {
@@ -87,4 +88,13 @@ test("resolveLink écarte les liens qui sortent de mdview", () => {
   for (const href of ["https://example.com/", "mailto:a@b.c", "//autre.hote/x", "javascript:alert(1)", "", undefined]) {
     assert.equal(resolveLink("/docs/a.md", href), null, String(href));
   }
+});
+
+test("revealLayout montre l'arbre, ou ouvre le tiroir sur écran étroit", () => {
+  const hidden = { side: "right", hidden: true, width: 300 };
+  const shown = { side: "left", hidden: false, width: 300 };
+  assert.deepEqual(revealLayout(hidden, false), { hidden: false, drawerOpen: false });
+  assert.deepEqual(revealLayout(shown, false), { hidden: false, drawerOpen: false });
+  assert.deepEqual(revealLayout(hidden, true), { hidden: true, drawerOpen: true });
+  assert.deepEqual(revealLayout(shown, true), { hidden: false, drawerOpen: true });
 });

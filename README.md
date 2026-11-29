@@ -47,7 +47,9 @@ If the requested port is busy, mdview tries the next ones (up to 1000 attempts).
 | --- | --- |
 | Open a file as a preview tab (italic, replaced by the next preview) | click in the tree |
 | Keep a tab | double-click in the tree or on the tab |
-| Follow a link in the current tab / in a new tab | click / `Ctrl`+click |
+| Follow a link as a preview / in a new kept tab | click / `Ctrl`+click |
+| Open a path written in a page | click / `Ctrl`+click on the dotted-underlined path |
+| Reorder tabs | drag a tab; on touch, hold it first |
 | Close a tab | `×` or middle click on the tab |
 | Search a file by name | `Ctrl+P` or the magnifier button; `Enter` previews, `Ctrl+Enter` keeps |
 | Hide or show the tree | `Ctrl+B` or the panel button |
@@ -55,7 +57,15 @@ If the requested port is busy, mdview tries the next ones (up to 1000 attempts).
 | Resize the tree | drag its inner edge; double-click resets it |
 
 The active tab lives in the URL (`/#/<path>`); open tabs, layout and theme are kept in
-`localStorage`. A directory URL (`/x/`) redirects to `/#/x/`, which unfolds the tree.
+`localStorage`, tab order included. A directory URL (`/x/`) redirects to `/#/x/`, which reveals
+the directory: the tree (or the drawer on a narrow screen) opens, the directory unfolds and
+flashes, and the URL returns to the active tab, so the same link works again.
+
+A path written as inline `code`, or alone as a front matter value, becomes a link when it names a
+file or directory served by mdview; fenced code blocks are left alone. It may be relative to the
+page (`./`, `../`), absolute under the served root, or start with `~/`; `:line`, `:line:col` and
+`#Lx-Ly` suffixes are ignored. A bare path is tried from the root, then from the page's project
+(the directory holding `.claude/`), then from the page.
 
 Search matches letters in order, not necessarily adjacent (`mdvbrf`); several words separated
 by spaces match in any order (`brf mdv`). A match in the file name ranks above a match in the

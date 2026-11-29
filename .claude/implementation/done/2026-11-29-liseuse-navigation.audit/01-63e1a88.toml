@@ -1,0 +1,268 @@
+# Posé par `audit new`. L'auditeur remplit chaque <À REMPLIR>, range chaque dette précédente
+# par `audit range`, ajoute les siennes par `audit dette`, et écrit le verdict en dernier.
+slug = "liseuse-navigation"
+audit = "01-63e1a88"
+rang = 1
+type = "clôture"
+date = 2026-11-29
+base = "main"
+commit = "63e1a88"
+brief = ".claude/implementation/liseuse-navigation.brief.md"
+suivi = ".claude/implementation/liseuse-navigation.md"
+plan = ".claude/plans/squishy-sniffing-allen-of-d0c55a55-17ba-4d52-aacd-deb826206c08.md"
+
+[[verification]]
+origine = "Étape 1"
+commande = "`node --test internal/assets/tests/` puis contrôle à la main de C6 (Plan, Étape 1)"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 2"
+commande = "node --test internal/assets/tests/"
+statut = "passée"
+sortie = """✔ un clic ouvre en aperçu, le clic suivant remplace l'aperçu (9.350125ms)
+✔ l'aperçu s'ouvre à côté des onglets définitifs, et revient à sa place (0.843921ms)
+✔ un double-clic rend l'onglet définitif (0.510559ms)
+✔ ouvrir un onglet déjà ouvert l'active sans doublon (0.689475ms)
+✔ un lien suivi remplace l'onglet courant ; Ctrl+clic ouvre un onglet définitif (0.840139ms)
+✔ fermer l'actif active le voisin (0.597503ms)
+✔ fermer un onglet inactif garde l'actif (0.450466ms)
+✔ navigateTab suit une navigation dans la page (0.478118ms)
+✔ sérialisation et restauration, aperçu compris (1.426ms)
+✔ moveTab déplace un onglet, actif et aperçu inchangés (1.45608ms)
+✔ dropIndex place l'onglet d'après le milieu des autres (0.488207ms)
+✔ l'ordre choisi survit à la sérialisation (0.465289ms)
+ℹ tests 36
+ℹ suites 0
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 731.943429"""
+
+[[verification]]
+origine = "Étape 3"
+commande = "`node --check internal/assets/app.js` puis contrôle à la main de C5 (Plan, Étape 3)"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 4"
+commande = "node --test internal/assets/tests/"
+statut = "passée"
+sortie = """✔ un clic ouvre en aperçu, le clic suivant remplace l'aperçu (8.379816ms)
+✔ l'aperçu s'ouvre à côté des onglets définitifs, et revient à sa place (0.69637ms)
+✔ un double-clic rend l'onglet définitif (0.446805ms)
+✔ ouvrir un onglet déjà ouvert l'active sans doublon (0.396046ms)
+✔ un lien suivi remplace l'onglet courant ; Ctrl+clic ouvre un onglet définitif (0.488725ms)
+✔ fermer l'actif active le voisin (0.729729ms)
+✔ fermer un onglet inactif garde l'actif (0.321407ms)
+✔ navigateTab suit une navigation dans la page (0.478057ms)
+✔ sérialisation et restauration, aperçu compris (1.125249ms)
+✔ moveTab déplace un onglet, actif et aperçu inchangés (0.714446ms)
+✔ dropIndex place l'onglet d'après le milieu des autres (0.424637ms)
+✔ l'ordre choisi survit à la sérialisation (0.396385ms)
+ℹ tests 36
+ℹ suites 0
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 724.006056"""
+
+[[verification]]
+origine = "Étape 5"
+commande = "`node --check internal/assets/app.js` puis contrôle à la main de C2 et C4 (Plan, Étape 5)"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 6"
+commande = "vérification d'ensemble du Plan"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+
+[[verification]]
+origine = "C1"
+commande = "go test ./... && go vet ./... && test -z \"$(gofmt -l .)\" && node --test internal/assets/tests/"
+statut = "passée"
+sortie = """ok  	github.com/jere-mie/mdview	(cached)
+?   	github.com/jere-mie/mdview/internal/assets	[no test files]
+ok  	github.com/jere-mie/mdview/internal/renderer	(cached)
+ok  	github.com/jere-mie/mdview/internal/server	(cached)
+ok  	github.com/jere-mie/mdview/internal/watcher	(cached)
+(go vet, gofmt : code 0)
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+node exit=0"""
+
+[[verification]]
+origine = "C1"
+commande = "! git status --porcelain -uall | grep -E 'package\\.json|node_modules|go\\.(mod|sum)' ; test -z \"$(git diff --name-only main -- go.mod go.sum)\" (S5 du Suivi, vérification d'ensemble du Plan)"
+statut = "passée"
+sortie = """S5a=0
+S5b=0"""
+
+[[verification]]
+origine = "C2"
+commande = "mdview -p 18731 . ; curl /api/files ; curl la page road-map/reveler-repertoire.md ; node c2.mjs (toServedPath de logic.mjs sur la liste servie réelle, pagePath = /.claude/implementation/todo/road-map/reveler-repertoire.md)"
+statut = "passée"
+sortie = """"internal/assets/app.js" -> /internal/assets/app.js
+"internal/assets/" -> /internal/assets/
+"internal/assets/tests/" -> /internal/assets/tests/
+"extras/inexistant.js" -> null
+"README.md" -> /README.md
+"/#/internal/assets/" -> null
+".env" -> null
+".git/config" -> null
+"~/projects/mdview/go.mod" -> /go.mod
+"/home/debian/projects/mdview/internal/server/security.go:120" -> /internal/server/security.go
+-- racine de refus : /api/files d'une racine portant .env et a.md -> {"files":["/a.md"],"truncated":false} ; GET /.env -> 404"""
+
+[[verification]]
+origine = "C3"
+commande = "node --test internal/assets/tests/ (paths.test.mjs)"
+statut = "passée"
+sortie = """✔ servedDirs rend les répertoires ancêtres, sans la racine
+✔ homeOf déduit le répertoire personnel de la racine
+✔ relatif à la racine, au projet, à la page
+✔ un chemin nu ambigu : la racine, puis le projet, puis la page
+✔ absolu sous la racine, hors racine, et ~/
+✔ suffixes de ligne et guillemets retirés
+✔ répertoires, avec et sans / final
+✔ refus : absent, espaces, jokers, URL, remontée hors racine
+ℹ pass 36
+ℹ fail 0"""
+
+[[verification]]
+origine = "C4"
+commande = "curl la page .claude/implementation/liseuse-navigation.md | grep '<th>(plan|brief)</th>' ; node c2.mjs sur les deux valeurs"
+statut = "passée"
+sortie = """<tr><th>plan</th><td>.claude/plans/squishy-sniffing-allen-of-d0c55a55-17ba-4d52-aacd-deb826206c08.md</td></tr>
+<tr><th>brief</th><td>.claude/implementation/liseuse-navigation.brief.md</td></tr>
+".claude/plans/squishy-sniffing-allen-of-d0c55a55-17ba-4d52-aacd-deb826206c08.md" -> /.claude/plans/squishy-sniffing-allen-of-d0c55a55-17ba-4d52-aacd-deb826206c08.md
+".claude/implementation/liseuse-navigation.brief.md" -> /.claude/implementation/liseuse-navigation.brief.md"""
+
+[[verification]]
+origine = "C6"
+commande = "contrôle à la main dans un navigateur (Ctrl+B puis /#/internal/assets/, fenêtre < 768 px, second clic)"
+statut = "non-exécutée"
+sortie = "aucun navigateur dans l'environnement de l'audit (chromium, chrome, firefox absents ; ni jsdom ni playwright) ; seul revealLayout est testé par node --test"
+
+[[conformite.critere]]
+id = "C1"
+critere = "`go test ./... && go vet ./... && test -z \"$(gofmt -l .)\"` et `node --test internal/assets/tests/` passent ; chaque entrée ajoute les tests de son comportement pur."
+etat = "atteint"
+constat = """Les deux commandes du critère passent (vérifications C1) ; aucune dépendance entrée (S5). Chaque entrée ajoute ses tests purs : revealLayout (logic.test.mjs), moveTab, dropIndex et la sérialisation de l'ordre (tabs.test.mjs), servedDirs, homeOf, toServedPath (paths.test.mjs, nouveau)."""
+
+[[conformite.critere]]
+id = "C2"
+critere = "Dans `.claude/implementation/todo/road-map/reveler-repertoire.md` affiché, `internal/assets/app.js` est un lien : clic → onglet courant, `Ctrl`+clic → onglet définitif ; `internal/assets/` révèle le répertoire dans l'arbre ; un chemin inexistant ou refusé reste du texte."
+etat = "atteint"
+constat = """toServedPath, rejoué sur la liste réelle de /api/files depuis la page reveler-repertoire.md : internal/assets/app.js → fichier, internal/assets/ et internal/assets/tests/ → répertoire, extras/inexistant.js et .env → null ; /api/files écarte bien .env (vérification C2). Côté shell, linkPaths (app.js:914-951) enveloppe le code d'un <a href> que onLink traite comme tout lien : clic → aperçu (élargissement daté du Suivi, qui remplace « onglet courant »), Ctrl+clic → « pinned », répertoire → openPath → revealDir. Le journal atteste le contrôle à la main de l'Étape 5 par l'utilisateur."""
+
+[[conformite.critere]]
+id = "C3"
+critere = "Les formes relatif-page, absolu, `~/` et `:ligne` résolvent vers le bon fichier (tests de la fonction de résolution) ; un chemin dans un bloc clôturé n'est jamais relié."
+etat = "atteint"
+constat = """paths.test.mjs couvre relatif-page (./, ../), projet, absolu sous et hors racine, ~/ (et ~/ sous /srv/x → null), :12, :12:3, #L4-L9, l'ambiguïté racine → projet → page (vérification C3). linkPaths écarte tout code sous pre ou a (code.closest('pre, a'), app.js:932)."""
+
+[[conformite.critere]]
+id = "C4"
+critere = "Les valeurs `plan` et `brief` du front matter d'un Suivi sont des liens."
+etat = "atteint"
+constat = """Les valeurs plan et brief du Suivi sont des td sans enfant dans .frontmatter (HTML servi), que linkPaths relie cellule entière (app.js:938-947) ; toServedPath les résout vers les fichiers servis (vérification C4)."""
+
+[[conformite.critere]]
+id = "C5"
+critere = "Un onglet glissé change de place ; l'ordre survit à un rechargement (`serializeTabs`/`restoreTabs` testés)."
+etat = "atteint"
+constat = """serializeTabs/restoreTabs après moveTab gardent l'ordre, l'actif et l'aperçu (tabs.test.mjs, « l'ordre choisi survit à la sérialisation »). Le geste lu dans app.js:663-794 : pointeur, seuil de 5 px, tenue de 400 ms au doigt, setTabs(moveTab) au relâchement ; il fonctionne sur le chemin nominal, mais voir R2 pour un état coincé hors du chemin nominal."""
+
+[[conformite.critere]]
+id = "C6"
+critere = "Ouvrir `/#/internal/assets/` avec l'arbre masqué, et sur écran étroit, montre l'arbre ou le tiroir, sélectionne et fait clignoter la ligne, puis l'ancre revient à l'onglet actif ; un second clic sur le même répertoire refait la révélation."
+etat = "invérifiable"
+constat = """revealDir (app.js:394-417) applique revealLayout (testé), déplie, pose aria-selected, focus et relance la classe flash, puis syncHash ; openPath, onFrameLoad et start l'appellent. Mais rien de ce comportement d'affichage n'est exécuté : aucun navigateur dans l'environnement de l'audit (vérification C6 non-exécutée), et le Suivi ne consigne aucun contrôle à la main de l'Étape 1."""
+dette = "R1"
+
+[[conformite.hors_perimetre]]
+exclusion = "Ouvrir le `README.md` d'un répertoire révélé, ou lui donner un onglet de liste : écartés par l'entrée `reveler-repertoire`."
+etat = "respecté"
+constat = """openPath d'un chemin en / appelle revealDir et rend la main (app.js, openPath) : ni openTab ni lecture de README.md ; revealDir ne touche que la disposition, l'arbre et l'ancre."""
+
+[[conformite.hors_perimetre]]
+exclusion = "Rendre cliquable un chemin qui ne mène à aucun fichier ni répertoire réel."
+etat = "respecté"
+constat = """Seul un chemin présent dans servedFiles ou servedDirSet, tirés de /api/files, est relié (toServedPath, D3 étape 5) ; extras/inexistant.js → null (vérifications C2, C3). Cas limite d'un fichier supprimé après coup : R3."""
+
+[[conformite.hors_perimetre]]
+exclusion = "Détecter les chemins dans les blocs de code clôturés : seuls le code en ligne et les valeurs du front matter sont lus."
+etat = "respecté"
+constat = """linkPaths ne lit que code hors pre et a, et les td du front matter (app.js:931-947)."""
+
+[[conformite.signal]]
+id = "S1"
+signal = "La détection des chemins touche les blocs de code clôturés, ou relie un chemin sans le vérifier contre les fichiers servis."
+etat = "absent"
+constat = """Blocs pre exclus ; chaque candidat passe par files/dirs (logic.mjs, toServedPath, boucle finale)."""
+
+[[conformite.signal]]
+id = "S2"
+signal = "Un chemin relié contourne `resolve` ou la liste de refus."
+etat = "absent"
+constat = """La liste vient de /api/files, qui écarte les noms refusés (api.go:125, vérifié : .env absent de la liste, GET /.env → 404) ; l'ouverture passe par l'URL servie, donc par resolve côté serveur."""
+
+[[conformite.signal]]
+id = "S3"
+signal = "Un nouveau modèle d'ouverture apparaît à côté de celui des liens de page (`openPath`, onglet courant / `Ctrl`+clic) au lieu de le réutiliser."
+etat = "absent"
+constat = """Les chemins cités deviennent des <a href> traités par onLink → openPath, le modèle unique ; le passage de « current » à « preview » vaut pour tous les liens (journal, élargissement du 2026-11-29)."""
+
+[[conformite.signal]]
+id = "S4"
+signal = "La révélation d'un répertoire ouvre un onglet ou un `README.md`."
+etat = "absent"
+constat = """revealDir n'ouvre aucun onglet ni README.md ; openPath rend la main avant openTab pour un répertoire."""
+
+[conformite.symptome]
+symptome = "les chemins écrits dans une page affichée par mdview — par exemple `internal/assets/app.js` dans `.claude/implementation/todo/road-map/reveler-repertoire.md` — ne s'ouvrent pas d'un clic ; l'ordre des onglets ne se choisit pas ; un répertoire ouvert par l'ancre se déplie dans l'arbre sans que rien ne le montre, et un second clic sur lui ne fait rien."
+etat = "invérifiable"
+constat = """Chemins cliquables : disparu (résolution exécutée sur la page citée, vérification C2). Ordre des onglets : disparu (moveTab testé, geste lu). Révélation visible et second clic : seulement lu dans le code, non exécuté (même manque que C6)."""
+dette = "R1"
+
+[[dette.actuelle]]
+id = "R1"
+nature = "alignement"
+emplacement = """Brief, C6 ; internal/assets/app.js:394-417"""
+constat = """C6, et le volet révélation du symptôme, ne sont établis par aucune exécution : revealLayout seul est testé, l'affichage (arbre ou tiroir montré, ligne sélectionnée qui clignote, ancre remise, second clic) n'a pu être rejoué faute de navigateur, et le Suivi ne consigne pas le contrôle à la main prévu à l'Étape 1."""
+trouvee = "01-63e1a88"
+solution = """Faire le contrôle à la main de l'Étape 1 (Ctrl+B puis /#/internal/assets/, deux fois ; idem fenêtre < 768 px) et le consigner au Suivi, ou le tenir pour acquis en l'écrivant en Dettes écartées."""
+severite = "majeur"
+
+[[dette.actuelle]]
+id = "R2"
+nature = "qualité"
+emplacement = """internal/assets/app.js:663-707"""
+constat = """Le glissement d'un onglet ne prend le pointeur qu'une fois le seuil de 5 px franchi (startDrag) et pointermove ne regarde pas event.buttons. Bouton pressé sur un onglet, pointeur sorti de la barre en moins de 5 px horizontaux (vers la page, dans l'iframe) puis relâché : pointerup n'atteint jamais tabBar, drag reste posé. Dès lors pointerdown est ignoré (if (drag …) return) et un simple survol de la barre, sans bouton, au-delà de 5 px démarre startDrag : l'onglet suit la souris, et le clic suivant le dépose à une place non voulue et avale le clic. Rien ne remet drag à null (ni lostpointercapture, ni contrôle des boutons). La poignée voisine (resizer, app.js:209-223) prend le pointeur dès pointerdown et ne connaît pas ce défaut."""
+trouvee = "01-63e1a88"
+solution = """Dans pointermove, abandonner le glissement quand event.buttons === 0 (endDrag sans dépôt), ou prendre le pointeur dès pointerdown comme le fait resizer ; écouter aussi lostpointercapture pour remettre drag à null."""
+severite = "majeur"
+
+[[dette.actuelle]]
+id = "R3"
+nature = "qualité"
+emplacement = """internal/assets/app.js:914-967"""
+constat = """linkPaths ne fait qu'ajouter des liens : quand loadFiles rend une liste neuve, relinkFrames relie les chemins apparus mais laisse reliés ceux dont le fichier a disparu. Une page ouverte garde alors un lien vers un chemin inexistant jusqu'à son rechargement, ce que D5 et le Hors-périmètre veulent éviter ; le clic mène à un 404."""
+trouvee = "01-63e1a88"
+solution = """Dans linkPaths, repasser sur les a.mdview-path déjà posés et défaire ceux dont la cible n'est plus servie (rendre le code ou le texte d'origine), ou recharger le relevé de la page quand la liste change."""
+severite = "avertissement"
+
+[verdict]
+valeur = "RÉSERVES"
+justification = """Aucun bloquant ni critique : C1 à C5 atteints sur commandes exécutées, Hors-périmètre respecté, aucun signal matérialisé, aucune dépendance entrée. Deux dettes majeur retiennent le verdict : C6 et le volet révélation du symptôme ne sont pas établis par une exécution (R1), et le glisser-déposer peut rester coincé après un relâchement hors de la barre puis réordonner un onglet au simple survol (R2). R3, liens laissés vers un fichier supprimé, est un avertissement."""

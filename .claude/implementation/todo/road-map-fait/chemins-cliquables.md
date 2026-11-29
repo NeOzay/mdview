@@ -12,6 +12,10 @@ d'un champ du front matter comme `plan` ou `brief`) devient un lien qui ouvre le
 mdview, s'il existe sous la racine et passe la liste de refus. Il suit le même modèle d'onglets
 que les liens de page : onglet courant au clic, `Ctrl`+clic en onglet définitif.
 
+## Fait le
+
+2026-11-29, Chantier `liseuse-navigation` : `.claude/implementation/done/2026-11-29-liseuse-navigation.md`.
+
 ## Références
 
 - Rendu du front matter : `internal/renderer/frontmatter.go` (`renderFrontMatter`,

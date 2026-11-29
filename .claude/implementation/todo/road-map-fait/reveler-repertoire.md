@@ -18,6 +18,10 @@ dans claude.ai) se déplie dans l'arbre, sans onglet : garder ce geste et le ren
 Écartés : ouvrir le `README.md` du répertoire (imprévisible sans README) ; un onglet de liste du
 répertoire (double emploi avec l'arbre).
 
+## Fait le
+
+2026-11-29, Chantier `liseuse-navigation` : `.claude/implementation/done/2026-11-29-liseuse-navigation.md`.
+
 ## Références
 
 - `revealPath` et `openPath` dans `internal/assets/app.js` ; démarrage sur une ancre de

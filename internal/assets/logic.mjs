@@ -93,6 +93,16 @@ export function parseLayout(stored) {
   return layout;
 }
 
+// revealLayout dit comment montrer l'arbre pour y révéler un répertoire :
+// sur écran large, l'arbre masqué redevient visible ; sur écran étroit, le
+// tiroir s'ouvre et l'état masqué gardé reste tel quel.
+export function revealLayout(layout, narrow) {
+  if (narrow) {
+    return { hidden: layout.hidden, drawerOpen: true };
+  }
+  return { hidden: false, drawerOpen: false };
+}
+
 // resolveLink résout un lien d'une page vers un fichier servi. Il rend
 // { path, query, fragment }, ou null pour un lien qui sort de mdview : autre
 // schéma, autre hôte, ou href vide.
@@ -103,6 +113,114 @@ export function resolveLink(pagePath, href) {
   const base = new URL(encodePath(pagePath), "http://mdview.invalid");
   const url = new URL(href, base);
   return { path: decodePath(url.pathname), query: url.search, fragment: url.hash };
+}
+
+// ---- Chemins cités dans une page ----
+//
+// Un chemin écrit en code en ligne, ou en valeur du front matter, devient un
+// lien quand il désigne un fichier ou un répertoire servi. La liste des
+// fichiers vient de /api/files, qui écarte déjà les noms refusés : un chemin
+// qui n'y est pas n'est jamais relié.
+
+// servedDirs rend l'ensemble des répertoires ancêtres des fichiers servis,
+// chacun terminé par « / », la racine exclue.
+export function servedDirs(files) {
+  const dirs = new Set();
+  for (const file of files) {
+    for (const dir of ancestors(file)) {
+      if (dir !== "/") {
+        dirs.add(dir);
+      }
+    }
+  }
+  return dirs;
+}
+
+// homeOf déduit le répertoire personnel de la racine servie : /home/<u> ou
+// /root. Hors de ces deux, un chemin en ~/ ne résout pas.
+export function homeOf(root) {
+  const match = /^(\/home\/[^/]+|\/root)(\/|$)/.exec(root || "");
+  return match ? match[1] : "";
+}
+
+// normalizePath résout « . » et « .. » d'un chemin absolu ; null s'il
+// remonte au-dessus de la racine.
+function normalizePath(path) {
+  const out = [];
+  for (const part of path.split("/")) {
+    if (part === "" || part === ".") {
+      continue;
+    }
+    if (part === "..") {
+      if (!out.length) {
+        return null;
+      }
+      out.pop();
+    } else {
+      out.push(part);
+    }
+  }
+  return "/" + out.join("/") + (out.length && path.endsWith("/") ? "/" : "");
+}
+
+// toServedPath rend le chemin d'URL d'un texte cité dans la page pagePath, ou
+// null. Le texte perd ses guillemets et son suffixe de ligne (:12, :12:3,
+// #L4-L9) ; ~/ part du répertoire personnel, un chemin absolu doit être sous
+// la racine ; ./ et ../ partent de la page. Un chemin nu essaie, dans
+// l'ordre, la racine, le projet de la page (ce qui précède /.claude/), puis
+// la page. Seul un chemin présent dans files, ou dans dirs pour un
+// répertoire (rendu avec « / » final), est retenu.
+export function toServedPath(text, { pagePath, root, home, files, dirs }) {
+  let p = String(text ?? "")
+    .trim()
+    .replace(/^["'`]+|["'`]+$/g, "");
+  if (!p || /\s/.test(p) || /[{}*?<>|]/.test(p) || p.includes("://")) {
+    return null;
+  }
+  p = p.replace(/(:\d+){1,2}$/, "").replace(/#L\d+(-L?\d+)?$/, "");
+  if (!p) {
+    return null;
+  }
+
+  const pageDir = pagePath.slice(0, pagePath.lastIndexOf("/") + 1);
+  let candidates;
+  if (p.startsWith("~/")) {
+    if (!home) {
+      return null;
+    }
+    p = home + p.slice(1);
+  }
+  if (p.startsWith("/")) {
+    const base = root && root.endsWith("/") ? root.slice(0, -1) : root;
+    if (!root || !(base === "" || p === base || p.startsWith(base + "/"))) {
+      return null;
+    }
+    candidates = [p.slice(base.length) || "/"];
+  } else if (p.startsWith("./") || p.startsWith("../")) {
+    candidates = [pageDir + p];
+  } else {
+    candidates = ["/" + p];
+    const claude = pagePath.indexOf("/.claude/");
+    if (claude >= 0) {
+      candidates.push(pagePath.slice(0, claude + 1) + p);
+    }
+    candidates.push(pageDir + p);
+  }
+
+  for (const candidate of candidates) {
+    const path = normalizePath(candidate);
+    if (!path || path === "/") {
+      continue;
+    }
+    if (!path.endsWith("/") && files.has(path)) {
+      return path;
+    }
+    const dir = path.endsWith("/") ? path : path + "/";
+    if (dirs.has(dir)) {
+      return dir;
+    }
+  }
+  return null;
 }
 
 // ---- Onglets ----
@@ -193,6 +311,35 @@ export function closeTab(state, id) {
     active = neighbour ? neighbour.id : null;
   }
   return { ...state, tabs, active };
+}
+
+// moveTab place un onglet à l'index donné de la liste finale, borné aux
+// places existantes ; l'actif et l'aperçu restent les mêmes. Un id inconnu
+// rend l'état tel quel.
+export function moveTab(state, id, index) {
+  const from = state.tabs.findIndex((tab) => tab.id === id);
+  if (from < 0) {
+    return state;
+  }
+  const to = Math.min(Math.max(Math.round(index), 0), state.tabs.length - 1);
+  if (to === from) {
+    return state;
+  }
+  const tabs = [...state.tabs];
+  const [tab] = tabs.splice(from, 1);
+  tabs.splice(to, 0, tab);
+  return { ...state, tabs };
+}
+
+// dropIndex rend la place d'insertion d'un onglet lâché en x : le nombre
+// d'onglets dont le milieu est à gauche de x. centers donne, dans l'ordre,
+// le milieu des autres onglets ; le résultat sert d'index à moveTab.
+export function dropIndex(centers, x) {
+  let index = 0;
+  while (index < centers.length && centers[index] < x) {
+    index++;
+  }
+  return index;
 }
 
 // serializeTabs écrit les onglets pour localStorage : les chemins dans
