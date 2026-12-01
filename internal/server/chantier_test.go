@@ -32,8 +32,10 @@ func TestChantiersListsOpenSuivis(t *testing.T) {
 	writeFile(t, filepath.Join(root, "a", "b", ".claude", "implementation", "profond.md"), suivi("profond", "en-cours", ""))
 	writeFile(t, filepath.Join(root, "node_modules", ".claude", "implementation", "ignore.md"), suivi("ignore", "en-cours", ""))
 
-	h := newTestServer(t, root, "").handler()
-	rec := fetch(t, h, http.MethodGet, "/api/chantiers")
+	s := newTestServer(t, root, "")
+	h := s.handler()
+	p := func(x string) string { return wsPath(s, x) }
+	rec := fetch(t, h, http.MethodGet, "/api/chantiers?ws="+testWS(s).id)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code = %d", rec.Code)
 	}
@@ -41,32 +43,32 @@ func TestChantiersListsOpenSuivis(t *testing.T) {
 	want := []chantier{
 		{
 			Slug: "actif", Titre: "Titre actif", Statut: "en-cours",
-			Suivi: "/.claude/implementation/actif.md",
-			Brief: "/.claude/implementation/actif.brief.md",
-			Plan:  "/.claude/plans/actif.md",
-			Audit: "/.claude/implementation/actif.audit/2026-11-20-cloture.toml",
+			Suivi: p("/.claude/implementation/actif.md"),
+			Brief: p("/.claude/implementation/actif.brief.md"),
+			Plan:  p("/.claude/plans/actif.md"),
+			Audit: p("/.claude/implementation/actif.audit/2026-11-20-cloture.toml"),
 		},
-		{Slug: "bloque", Titre: "Titre bloque", Statut: "bloqué", Suivi: "/.claude/implementation/bloque.md"},
-		{Slug: "voisin", Titre: "Titre voisin", Statut: "en-cours", Projet: "projet", Suivi: "/projet/.claude/implementation/voisin.md"},
+		{Slug: "bloque", Titre: "Titre bloque", Statut: "bloqué", Suivi: p("/.claude/implementation/bloque.md")},
+		{Slug: "voisin", Titre: "Titre voisin", Statut: "en-cours", Projet: "projet", Suivi: p("/projet/.claude/implementation/voisin.md")},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("chantiers =\n%v\nwant\n%v", got, want)
 	}
 }
 
-func TestChantiersHiddenInFileModeAndReadOnly(t *testing.T) {
+func TestChantiersReadOnly(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "a.md"), "x")
 	s := newTestServer(t, root, "")
 	if code := fetch(t, s.handler(), http.MethodPost, "/api/chantiers").Code; code != http.StatusMethodNotAllowed {
 		t.Errorf("POST: code = %d, want 405", code)
 	}
-	if got := fetch(t, s.handler(), http.MethodGet, "/api/chantiers").Body.String(); got != "[]\n" {
+	if got := fetch(t, s.handler(), http.MethodGet, "/api/chantiers?ws="+testWS(s).id).Body.String(); got != "[]\n" {
 		t.Errorf("empty root: body = %q, want []", got)
 	}
-	s.fileMode = true
-	s.targetFile = filepath.Join(root, "a.md")
-	if code := fetch(t, s.handler(), http.MethodGet, "/api/chantiers").Code; code != http.StatusNotFound {
-		t.Errorf("file mode: code = %d, want 404", code)
+	for _, target := range []string{"/api/chantiers", "/api/chantiers?ws=inconnu-abcdef"} {
+		if code := fetch(t, s.handler(), http.MethodGet, target).Code; code != http.StatusNotFound {
+			t.Errorf("%s: code = %d, want 404", target, code)
+		}
 	}
 }

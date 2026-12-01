@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/jere-mie/mdview/internal/renderer"
-	"github.com/jere-mie/mdview/internal/watcher"
 )
 
 // suiviAnnexes sont les suffixes des fichiers de Chantier qui ne sont pas des
@@ -43,66 +42,23 @@ func isSuivi(name string) bool {
 	return true
 }
 
-// projectDirs rend la racine et ses sous-répertoires directs : là où le
-// panneau cherche un .claude/implementation/.
-func (s *Server) projectDirs() []string {
-	dirs := []string{s.rootPath}
-	entries, err := os.ReadDir(s.rootPath)
-	if err != nil {
-		return dirs
-	}
-	for _, entry := range entries {
-		name := entry.Name()
-		if watcher.IsIgnoredDir(name) || isDeniedName(name) {
-			continue
-		}
-		path := filepath.Join(s.rootPath, name)
-		if info, err := os.Stat(path); err == nil && info.IsDir() {
-			dirs = append(dirs, path)
-		}
-	}
-	return dirs
-}
-
-// urlFor rend le chemin d'URL d'un fichier sous la racine, s'il passe resolve
-// et existe ; vide sinon.
-func (s *Server) urlFor(path string) string {
-	rel, err := filepath.Rel(s.rootPath, path)
-	if err != nil || escapesRoot(rel) {
-		return ""
-	}
-	urlPath := "/" + filepath.ToSlash(rel)
-	resolved, err := s.resolve(urlPath)
-	if err != nil {
-		return ""
-	}
-	info, err := os.Stat(resolved)
-	if err != nil {
-		return ""
-	}
-	if info.IsDir() {
-		return urlPath + "/"
-	}
-	return urlPath
-}
-
 // fieldLink résout un champ du Suivi depuis le répertoire qui porte .claude/.
 // Un champ absent, vide ou resté au Marqueur ne mène nulle part.
-func (s *Server) fieldLink(projectDir string, data map[string]any, key string) string {
+func (ws *workspace) fieldLink(projectDir string, data map[string]any, key string) string {
 	value, ok := data[key].(string)
 	if !ok || strings.TrimSpace(value) == "" || renderer.IsMarker(value) {
 		return ""
 	}
-	return s.urlFor(filepath.Join(projectDir, filepath.FromSlash(value)))
+	return ws.urlFor(filepath.Join(projectDir, filepath.FromSlash(value)))
 }
 
 // latestReport rend le dernier rapport d'un répertoire d'audit par ordre de
 // nom ; un champ audit qui désigne un fichier le rend tel quel.
-func (s *Server) latestReport(link string) string {
+func (ws *workspace) latestReport(link string) string {
 	if link == "" || !strings.HasSuffix(link, "/") {
 		return link
 	}
-	dir, err := s.resolve(link)
+	dir, err := ws.resolve(link)
 	if err != nil {
 		return ""
 	}
@@ -118,7 +74,7 @@ func (s *Server) latestReport(link string) string {
 	}
 	sort.Strings(names)
 	for i := len(names) - 1; i >= 0; i-- {
-		if report := s.urlFor(filepath.Join(dir, names[i])); report != "" {
+		if report := ws.urlFor(filepath.Join(dir, names[i])); report != "" {
 			return report
 		}
 	}
@@ -127,9 +83,9 @@ func (s *Server) latestReport(link string) string {
 
 // listChantiers lit les Suivis de la racine et des répertoires du premier
 // niveau, et retient ceux en cours ou bloqués.
-func (s *Server) listChantiers() []chantier {
+func (ws *workspace) listChantiers() []chantier {
 	found := []chantier{}
-	for _, projectDir := range s.projectDirs() {
+	for _, projectDir := range ws.projectDirs() {
 		implDir := filepath.Join(projectDir, ".claude", "implementation")
 		entries, err := os.ReadDir(implDir)
 		if err != nil {
@@ -140,7 +96,7 @@ func (s *Server) listChantiers() []chantier {
 				continue
 			}
 			suiviPath := filepath.Join(implDir, entry.Name())
-			suiviURL := s.urlFor(suiviPath)
+			suiviURL := ws.urlFor(suiviPath)
 			if suiviURL == "" {
 				continue
 			}
@@ -162,7 +118,7 @@ func (s *Server) listChantiers() []chantier {
 				slug = strings.TrimSuffix(entry.Name(), ".md")
 			}
 			titre, _ := fm.Data["titre"].(string)
-			projet, _ := filepath.Rel(s.rootPath, projectDir)
+			projet, _ := filepath.Rel(ws.root, projectDir)
 			if projet == "." {
 				projet = ""
 			}
@@ -172,9 +128,9 @@ func (s *Server) listChantiers() []chantier {
 				Statut: statut,
 				Projet: filepath.ToSlash(projet),
 				Suivi:  suiviURL,
-				Brief:  s.fieldLink(projectDir, fm.Data, "brief"),
-				Plan:   s.fieldLink(projectDir, fm.Data, "plan"),
-				Audit:  s.latestReport(s.fieldLink(projectDir, fm.Data, "audit")),
+				Brief:  ws.fieldLink(projectDir, fm.Data, "brief"),
+				Plan:   ws.fieldLink(projectDir, fm.Data, "plan"),
+				Audit:  ws.latestReport(ws.fieldLink(projectDir, fm.Data, "audit")),
 			})
 		}
 	}
@@ -187,11 +143,18 @@ func (s *Server) listChantiers() []chantier {
 	return found
 }
 
-// handleChantiers rend les Chantiers en cours (D9).
+// handleChantiers rend les Chantiers en cours du workspace de ?ws=, liens
+// préfixés.
 func (s *Server) handleChantiers(w http.ResponseWriter, r *http.Request) {
-	if s.fileMode {
+	ws := s.wsFromQuery(r)
+	if ws == nil {
 		http.NotFound(w, r)
 		return
 	}
-	writeJSON(w, s.listChantiers())
+	found := ws.listChantiers()
+	for i := range found {
+		c := &found[i]
+		c.Suivi, c.Brief, c.Plan, c.Audit = ws.url(c.Suivi), ws.url(c.Brief), ws.url(c.Plan), ws.url(c.Audit)
+	}
+	writeJSON(w, found)
 }

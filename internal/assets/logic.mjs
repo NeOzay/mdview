@@ -20,14 +20,75 @@ export function decodePath(path) {
     .join("/");
 }
 
-// hashToPath lit le chemin de l'onglet actif dans l'ancre : « #/a/b.md » rend
-// « /a/b.md ». Une ancre vide ou sans « / » rend null.
+// ---- Workspaces ----
+//
+// Tout chemin du shell porte son workspace en premier segment :
+// /<ws>/<chemin sous la racine>. L'arbre, les onglets, les liens et les
+// messages du serveur le portent tel quel.
+
+// splitWsPath sépare un chemin en { ws, rest } : « /w/a/b.md » rend
+// { ws: "w", rest: "/a/b.md" }, « /w » rend { ws: "w", rest: "/" }.
+export function splitWsPath(path) {
+  const trimmed = String(path ?? "").replace(/^\//, "");
+  const cut = trimmed.indexOf("/");
+  if (cut < 0) {
+    return { ws: trimmed, rest: "/" };
+  }
+  return { ws: trimmed.slice(0, cut), rest: trimmed.slice(cut) };
+}
+
+// wsRoot rend le chemin de la racine d'un workspace : « /<ws>/ ».
+export function wsRoot(ws) {
+  return "/" + ws + "/";
+}
+
+// stripWs rend le chemin sous la racine d'un chemin du workspace ws, ou null
+// s'il n'est pas dans ce workspace.
+export function stripWs(ws, path) {
+  const root = wsRoot(ws);
+  return path.startsWith(root) ? path.slice(root.length - 1) : null;
+}
+
+// rootLink garde dans le workspace de la page un lien résolu qui en sort :
+// un lien absolu-racine « /docs/a.md » d'une page de w désigne /w/docs/a.md.
+export function rootLink(ws, path) {
+  return stripWs(ws, path) === null ? "/" + ws + path : path;
+}
+
+// tabsKey rend la clé localStorage des onglets d'un workspace.
+export function tabsKey(ws) {
+  return "mdview-tabs:" + ws;
+}
+
+// wsForAbsolute rend l'identifiant du workspace dont la racine est le plus
+// long préfixe d'un chemin absolu, ou null. roots : [{ id, root }].
+export function wsForAbsolute(roots, abs) {
+  let best = null;
+  let bestLength = -1;
+  for (const { id, root } of roots) {
+    const base = root.endsWith("/") ? root.slice(0, -1) : root;
+    if ((abs === base || abs.startsWith(base + "/")) && base.length > bestLength) {
+      best = id;
+      bestLength = base.length;
+    }
+  }
+  return best;
+}
+
+// hashToPath lit le chemin de l'ancre : « #/w/a/b.md » rend « /w/a/b.md »,
+// « #/w » la racine « /w/ ». Une ancre vide, sans « / » ou sans workspace
+// rend null.
 export function hashToPath(hash) {
   const raw = (hash || "").replace(/^#/, "");
   if (!raw.startsWith("/")) {
     return null;
   }
-  return decodePath(raw);
+  const path = decodePath(raw);
+  const { ws, rest } = splitWsPath(path);
+  if (!ws) {
+    return null;
+  }
+  return "/" + ws + rest;
 }
 
 // pathToHash écrit l'ancre d'un chemin.
@@ -163,6 +224,34 @@ function normalizePath(path) {
   return "/" + out.join("/") + (out.length && path.endsWith("/") ? "/" : "");
 }
 
+// citedPath nettoie un texte cité : guillemets et suffixe de ligne (:12,
+// :12:3, #L4-L9) retirés. Il rend null pour un texte qui n'a pas la forme
+// d'un chemin : vide, avec une espace, un joker ou un schéma d'URL.
+function citedPath(text) {
+  const p = String(text ?? "")
+    .trim()
+    .replace(/^["'`]+|["'`]+$/g, "");
+  if (!p || /\s/.test(p) || /[{}*?<>|]/.test(p) || p.includes("://")) {
+    return null;
+  }
+  return p.replace(/(:\d+){1,2}$/, "").replace(/#L\d+(-L?\d+)?$/, "") || null;
+}
+
+// absoluteCited rend le chemin absolu, normalisé, d'un texte cité qui
+// commence par « / » ou « ~/ » (home requis), ou null : un candidat à
+// /api/resolve quand il sort du workspace courant.
+export function absoluteCited(text, home) {
+  let p = citedPath(text);
+  if (p && p.startsWith("~/")) {
+    p = home ? home + p.slice(1) : null;
+  }
+  if (!p || !p.startsWith("/")) {
+    return null;
+  }
+  const path = normalizePath(p);
+  return path && path !== "/" ? path : null;
+}
+
 // toServedPath rend le chemin d'URL d'un texte cité dans la page pagePath, ou
 // null. Le texte perd ses guillemets et son suffixe de ligne (:12, :12:3,
 // #L4-L9) ; ~/ part du répertoire personnel, un chemin absolu doit être sous
@@ -171,13 +260,7 @@ function normalizePath(path) {
 // la page. Seul un chemin présent dans files, ou dans dirs pour un
 // répertoire (rendu avec « / » final), est retenu.
 export function toServedPath(text, { pagePath, root, home, files, dirs }) {
-  let p = String(text ?? "")
-    .trim()
-    .replace(/^["'`]+|["'`]+$/g, "");
-  if (!p || /\s/.test(p) || /[{}*?<>|]/.test(p) || p.includes("://")) {
-    return null;
-  }
-  p = p.replace(/(:\d+){1,2}$/, "").replace(/#L\d+(-L?\d+)?$/, "");
+  let p = citedPath(text);
   if (!p) {
     return null;
   }

@@ -1,0 +1,313 @@
+# Posé par `audit new`. L'auditeur remplit chaque <À REMPLIR>, range chaque dette précédente
+# par `audit range`, ajoute les siennes par `audit dette`, et écrit le verdict en dernier.
+slug = "demon-multi-workspace"
+audit = "01-285cc78"
+rang = 1
+type = "intermédiaire"
+date = 2026-12-01
+base = "main"
+commit = "285cc78"
+brief = ".claude/implementation/demon-multi-workspace.brief.md"
+suivi = ".claude/implementation/demon-multi-workspace.md"
+plan = ".claude/plans/snazzy-wiggling-reddy-of-3a192073-13e3-4ec6-8343-d34b3fd60562.md"
+
+[[verification]]
+origine = "Étape 1"
+commande = "`go test ./... && node --test internal/assets/tests/`, `node --check` par module, contrôle à la main"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 2"
+commande = "C1, `wc -l internal/assets/app.js` < 150, contrôle à la main (C2)"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 3"
+commande = "go test ./..."
+statut = "passée"
+sortie = """ok  \tgithub.com/jere-mie/mdview\t(cached)
+?   \tgithub.com/jere-mie/mdview/internal/assets\t[no test files]
+ok  \tgithub.com/jere-mie/mdview/internal/renderer\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/server\t0.894s
+ok  \tgithub.com/jere-mie/mdview/internal/watcher\t(cached)"""
+
+[[verification]]
+origine = "Étape 4"
+commande = "go test ./..."
+statut = "passée"
+sortie = """ok  \tgithub.com/jere-mie/mdview\t(cached)
+?   \tgithub.com/jere-mie/mdview/internal/assets\t[no test files]
+ok  \tgithub.com/jere-mie/mdview/internal/renderer\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/server\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/watcher\t(cached)"""
+
+[[verification]]
+origine = "Étape 1"
+commande = "for f in internal/assets/*.js (sauf mermaid.min.js); do node --check \"$f\"; done"
+statut = "passée"
+sortie = "aucun module en échec (dom, state, theme, layout, tree, tabs, tabdrag, page, palette, chantiers, app)"
+
+[[verification]]
+origine = "Étape 2"
+commande = "wc -l internal/assets/app.js"
+statut = "passée"
+sortie = "96 internal/assets/app.js"
+
+[[verification]]
+origine = "Étape 2"
+commande = "go build -o $S/mdview . && $S/mdview -p 18733 $S/wa $S/wb & ; curl -s -o /dev/null -w '%{http_code} %{content_type}' http://127.0.0.1:18733/_mdview/{app,tabs,chantiers}.js"
+statut = "passée"
+sortie = """/_mdview/app.js 200 text/javascript; charset=utf-8
+/_mdview/tabs.js 200 text/javascript; charset=utf-8
+/_mdview/chantiers.js 200 text/javascript; charset=utf-8
+/wa-c61a3b/a.md 200 ; /wa-c61a3b/b.md 404 ; /wb-7e5d7e/a.md 404 ; /wb-7e5d7e/b.md 200 ; /a.md 404
+POST / 405 ; Host: evil.com 421"""
+
+[[verification]]
+origine = "C1"
+commande = "go test -count=1 ./... && go vet ./... && test -z \"$(gofmt -l .)\"; echo rc=$?"
+statut = "passée"
+sortie = """ok  \tgithub.com/jere-mie/mdview\t0.029s
+?   \tgithub.com/jere-mie/mdview/internal/assets\t[no test files]
+ok  \tgithub.com/jere-mie/mdview/internal/renderer\t0.294s
+ok  \tgithub.com/jere-mie/mdview/internal/server\t0.832s
+ok  \tgithub.com/jere-mie/mdview/internal/watcher\t0.313s
+go rc=0"""
+
+[[verification]]
+origine = "C1"
+commande = "node --test internal/assets/tests/"
+statut = "passée"
+sortie = """ℹ tests 36
+ℹ pass 36
+ℹ fail 0"""
+
+[[verification]]
+origine = "C1"
+commande = "go test -race -count=1 ./..."
+statut = "passée"
+sortie = """ok  \tgithub.com/jere-mie/mdview\t1.251s
+ok  \tgithub.com/jere-mie/mdview/internal/renderer\t1.942s
+ok  \tgithub.com/jere-mie/mdview/internal/server\t2.447s
+ok  \tgithub.com/jere-mie/mdview/internal/watcher\t1.321s"""
+
+[[verification]]
+origine = "C2"
+commande = "git diff main...285cc78 -- internal/assets/tests | wc -l ; diff <(normalise main:app.js) <(normalise dom..chantiers,app.js)  # retrait de l'indentation, des import/export, des commentaires, tri des lignes"
+statut = "passée"
+sortie = """0  (aucune ligne de test JS modifiée)
+diff normalisé : seules différences tabs→state.tabs, currentPath→state.currentPath, les init*() et leurs crochets (openPath, syncHash, onFrameLoad, openPalette), setServedFiles, showTreeForReveal, restoreSavedTabs, mountTree, et onHashChange devenu une fonction anonyme ; aucun corps de fonction altéré"""
+
+[[verification]]
+origine = "C4"
+commande = "go test -count=1 -v -run 'TestWorkspaceIDStable|TestWorkspaceIDDistinctRoots' ./internal/server/"
+statut = "passée"
+sortie = """--- PASS: TestWorkspaceIDStable (0.00s)
+--- PASS: TestWorkspaceIDDistinctRoots (0.00s)
+ok  \tgithub.com/jere-mie/mdview/internal/server\t0.040s"""
+
+[[verification]]
+origine = "C6"
+commande = "go test -count=1 -v -run 'TestPathOutsideItsWorkspaceRefused' ./internal/server/"
+statut = "passée"
+sortie = """--- PASS: TestPathOutsideItsWorkspaceRefused (0.00s)
+PASS
+ok  \tgithub.com/jere-mie/mdview/internal/server\t0.040s"""
+
+[[conformite.critere]]
+id = "C1"
+critere = "`go test ./... && go vet ./... && test -z \"$(gofmt -l .)\"` et `node --test internal/assets/tests/` passent."
+etat = "atteint"
+constat = "Rejoué au commit 285cc78 : `go test -count=1 ./... && go vet ./... && test -z \"$(gofmt -l .)\"` sort en 0, `node --test internal/assets/tests/` rend 36/36, et `go test -race ./...` passe aussi (vérifications C1). Acquis à ce jour ; à rejouer à la clôture, les Étapes 5 à 13 ajoutant du code."
+
+[[conformite.critere]]
+id = "C2"
+critere = "`app.js` n'est plus qu'un point d'entrée qui importe des modules ES, embarqués par `assets.go` et servis sans build ; les tests JS existants passent sans que leurs assertions changent ; arbre, onglets, recherche, panneau Chantier, liens et rechargement se comportent comme avant."
+etat = "atteint"
+constat = "Jugé sur le découpage (Étapes 1 et 2), selon la décision du 2026-11-30 au journal. `app.js` fait 96 lignes : imports, appels des `init*()`, `keydown` global, `hashchange`, `connect`, `start` et la garde `window.self === window.top`. Les dix modules sont nommés dans `//go:embed` (`internal/assets/assets.go:21-22`) et servis en `text/javascript` par le binaire construit (vérification Étape 2). `git diff main...285cc78 -- internal/assets/tests` est vide. Chaque import nommé est exporté par son module (contrôle par script), et le graphe n'a pas de cycle à l'évaluation (tree et tabs reçoivent `openPath`, `syncHash` et `onFrameLoad` par crochets). Le diff normalisé ancien/nouveau (vérification C2) ne montre que les substitutions mécaniques `tabs`→`state.tabs`, `currentPath`→`state.currentPath`, plus `showTreeForReveal` qui reprend mot pour mot les quatre lignes de `revealDir`. Seuls écouteurs `window` : un `keydown` et un `hashchange`, l'ordre ne change rien. Le contrôle dans un navigateur promis aux Étapes 1 et 2 n'est consigné nulle part, et l'audit n'a pas de navigateur : l'équivalence est établie sur le code, pas à l'écran. Au commit audité, le shell est cassé par décision (journal du 2026-12-01) jusqu'à l'Étape 6."
+
+[[conformite.critere]]
+id = "C3"
+critere = "`POST /api/workspaces` sans l'en-tête maison est refusé, avec un `Host` étranger rend 421, avec l'en-tête enregistre le workspace (tests Go)."
+etat = "invérifiable"
+constat = "La route `POST /api/workspaces` n'existe pas encore : elle relève de l'Étape 8, non commencée. `guard` (`internal/server/security.go`) refuse toujours toute méthode autre que GET/HEAD (POST / → 405) et rend 421 pour un `Host` étranger (vérification Étape 2). Ce n'est pas reproché à un audit intermédiaire ; à juger à la clôture."
+dette = "R1"
+
+[[conformite.critere]]
+id = "C4"
+critere = "Deux sessions d'un même dépôt donnent un seul workspace, un worktree en donne un second ; le `ws` d'une racine est identique après redémarrage (tests)."
+etat = "invérifiable"
+constat = "La moitié qui porte sur l'identifiant est acquise : `workspaceID` (`internal/server/workspace.go:40-43`) ne dépend que de la racine réelle, et `TestWorkspaceIDStable` / `TestWorkspaceIDDistinctRoots` passent (vérification C4). Un lien vers une racine déjà servie rend le même workspace (`TestDuplicateRootGivesOneWorkspace`). Les sessions, la racine git et le worktree relèvent de l'Étape 8, non commencée."
+dette = "R1"
+
+[[conformite.critere]]
+id = "C5"
+critere = "Une session tuée par `kill -9`, sans `SessionEnd`, rend son workspace inactif (grisé, en fin de liste) ; « oublier » le retire."
+etat = "invérifiable"
+constat = "Ni sessions, ni état inactif, ni « oublier » au commit audité : Étapes 8 et 11, non commencées. Le registre (`internal/server/workspaces.go`) ne connaît que la sorte `fixe`."
+dette = "R1"
+
+[[conformite.critere]]
+id = "C6"
+critere = "`/#/<ws>/<chemin>` ouvre le fichier ; un chemin absolu va au workspace de plus long préfixe ; un chemin hors de la racine de son workspace est refusé (tests de `resolve`)."
+etat = "invérifiable"
+constat = "Le refus est acquis côté serveur : `/<ws>/<chemin>` passe par `ws.resolve` (`internal/server/server.go:218-220`), et `TestPathOutsideItsWorkspaceRefused` refuse la remontée, la remontée encodée et les liens vers un fichier ou un répertoire de l'autre workspace (vérification C6). Le curl sur deux racines confirme qu'un fichier de B n'est pas servi sous l'id de A. L'ouverture par `/#/<ws>/<chemin>` (shell, Étape 6) et le chemin absolu au plus long préfixe (`/api/resolve`, Étapes 5 et 12) ne sont pas encore faits."
+dette = "R1"
+
+[[conformite.critere]]
+id = "C7"
+critere = "`mdview <chemin>` avec le démon actif ajoute le workspace et affiche l'URL ; démon arrêté, il échoue avec un message et un code non nul ; les commandes de pilotage donnent le port et les workspaces, et en retirent un."
+etat = "invérifiable"
+constat = "La CLI cliente, `serve`, `status` et `forget` relèvent de l'Étape 9, non commencée. `main.go` lance encore le serveur lui-même, sur un ou plusieurs répertoires."
+dette = "R1"
+
+[[conformite.critere]]
+id = "C8"
+critere = "Un watcher fsnotify n'est actif que pour un workspace qu'un client regarde (test)."
+etat = "invérifiable"
+constat = "Les watchers paresseux relèvent de l'Étape 7, non commencée. À ce commit, un seul watcher permanent tourne, sur `primary()` (`internal/server/server.go:82-83`), comme le journal du 2026-12-01 le décide."
+dette = "R1"
+
+[[conformite.critere]]
+id = "C9"
+critere = "Le démon démarre et enregistre les sessions sans `~/.claude/sessions/` (test avec un `HOME` vide)."
+etat = "invérifiable"
+constat = "L'enregistrement des sessions relève de l'Étape 8, non commencée. Rien dans le diff ne lit `~/.claude` (`git diff main...285cc78 | grep -n sessions` : seulement le Brief, le Suivi et le Plan)."
+dette = "R1"
+
+[[conformite.critere]]
+id = "C10"
+critere = "`extras/` contient l'unité `systemd --user` (démon sur `127.0.0.1:8642`) et les scripts des hooks `SessionStart`/`SessionEnd`."
+etat = "invérifiable"
+constat = "`extras/` ne contient que `mdview-links.user.js`, déjà là sur `main` : l'unité et les hooks relèvent de l'Étape 10, non commencée."
+dette = "R1"
+
+[[conformite.critere]]
+id = "C11"
+critere = "Les onglets du `localStorage` sont rangés sous une clé par workspace."
+etat = "invérifiable"
+constat = "La clé `mdview-tabs:<ws>` relève de l'Étape 6, non commencée. `tabs.js` garde la clé unique d'origine, ce que le découpage à comportement constant exigeait."
+dette = "R1"
+
+[[conformite.hors_perimetre]]
+exclusion = "Onglets côté serveur (`onglets-serveur`) : les onglets restent dans `localStorage`, avec une clé par workspace."
+etat = "respecté"
+constat = "Les onglets restent dans `localStorage` (`internal/assets/tabs.js`, clé `mdview-tabs`). Aucun handler serveur nouveau ne reçoit ni ne stocke d'onglets : le diff Go (`internal/server/*.go`, `main.go`) n'ajoute que le registre de workspaces et le routage."
+
+[[conformite.hors_perimetre]]
+exclusion = "`moteur-nvim-treesitter`, `registres-et-lexique`, `diffs-git`, `journal-modifications-claude` : ni inclus ni empêchés."
+etat = "respecté"
+constat = "`git diff --name-only main...285cc78` ne touche que `internal/assets/`, `internal/server/`, `main.go` et les fichiers du Chantier sous `.claude/`. Rien ne relève de Nvim, des registres, des diffs git ou du journal des modifications, et rien n'y fait obstacle."
+
+[[conformite.hors_perimetre]]
+exclusion = "Poser les liens dans `~/.claude` (unité systemd, hooks, `settings.json`, `OUTILLAGE.md`) : fait plus tard, dans une session de `~/.claude`."
+etat = "respecté"
+constat = "`git -C ~/.claude status --short` rend, le 2026-12-01, `?? .claude/implementation/compaction-de-la-prose.brief.md` et rien d'autre : identique au relevé de référence noté au Suivi (État courant, Notes)."
+
+[[conformite.hors_perimetre]]
+exclusion = "Authentification du navigateur."
+etat = "respecté"
+constat = "Aucune session, cookie ou jeton dans le diff ; `guard` (`internal/server/security.go`) n'a pas changé, hormis le retrait de `resolve`, déplacé vers `workspace.go`."
+
+[[conformite.hors_perimetre]]
+exclusion = "Persister les workspaces ajoutés à chaud au-delà d'un redémarrage du démon."
+etat = "respecté"
+constat = "Le registre (`internal/server/workspaces.go`) est en mémoire seule (`list`, `byID`), sans écriture disque. L'identifiant se recalcule depuis le chemin (`workspaceID`), sans état stocké."
+
+[[conformite.hors_perimetre]]
+exclusion = "Le mode conversion `-c`/`-o` : supprimé, pas porté."
+etat = "respecté"
+constat = "Rien n'a été porté vers le démon ni le registre. `-c`/`-o` subsistent tels quels dans `main.go:51-53` et `main.go:103-135`, sur le premier chemin : leur suppression relève de l'Étape 9 (D10), non commencée."
+
+[[conformite.signal]]
+id = "S1"
+signal = "Un bundler, un `package.json` de build ou une étape de génération des assets apparaît."
+etat = "absent"
+constat = "`git diff --name-only main...285cc78 | grep -i 'package.json|webpack|esbuild|rollup|vite'` ne rend rien. Les modules sont embarqués nommément par `//go:embed` et servis tels quels (vérification Étape 2) ; ni `go:generate` ni script de build."
+
+[[conformite.signal]]
+id = "S2"
+signal = "Une Étape de découpage change un comportement ou une assertion de test."
+etat = "absent"
+constat = "Les Étapes 1 et 2 (e680865, 46c621f) ne touchent ni `internal/assets/tests/` ni aucun `_test.go` : `git diff main 46c621f -- '*_test.go' internal/assets/tests` est vide. Le diff normalisé ancien `app.js` / modules ne montre que des déplacements et des substitutions mécaniques d'état (vérification C2). Les tests Go modifiés ensuite le sont aux Étapes 3 et 4, pour le préfixe `/<ws>/` et le retrait du mode fichier unique, que le Plan décide."
+
+[[conformite.signal]]
+id = "S3"
+signal = "Une route d'écriture admet une requête sans l'en-tête maison ou sans le contrôle de `Host`, ou le démon écoute ailleurs que sur `127.0.0.1`."
+etat = "absent"
+constat = "Aucune route d'écriture n'existe encore : `guard` est inchangé et rend 405 pour POST, 421 pour un `Host` étranger (vérification Étape 2). L'option `-H` (`main.go:49`, défaut `127.0.0.1`) précède le Chantier ; son retrait est prévu à l'Étape 9 (D10). Il n'y a pas encore de démon."
+
+[[conformite.signal]]
+id = "S4"
+signal = "Le Chantier écrit dans `~/.claude`."
+etat = "absent"
+constat = "`git -C ~/.claude status --short` est identique au relevé de référence du Suivi : une seule ligne, `?? .claude/implementation/compaction-de-la-prose.brief.md`."
+
+[[conformite.signal]]
+id = "S5"
+signal = "Les onglets, ou les workspaces ajoutés à chaud, sont persistés côté serveur."
+etat = "absent"
+constat = "Aucune écriture disque dans `internal/server/workspaces.go` ni dans `workspace.go` : registre en mémoire, identifiant dérivé du chemin."
+
+[[conformite.signal]]
+id = "S6"
+signal = "Une fonction dépend de la présence ou du format de `~/.claude/sessions/*.json`."
+etat = "absent"
+constat = "Aucun fichier de code du diff ne mentionne `sessions/` ; seuls le Brief, le Suivi et le Plan en parlent."
+
+[[conformite.signal]]
+id = "S7"
+signal = "Un chemin est servi sans passer par `resolve` confiné à la racine de son workspace."
+etat = "absent"
+constat = "Tous les accès disque passent par `ws.resolve`, confiné à `ws.realRoot` (`internal/server/workspace.go:67-101`) : `serveWorkspacePath` (`server.go:218-220`), `handleTree` (`api.go`), `listFiles` pour les liens, `urlFor` et `latestReport` (`chantier.go`). Un premier segment inconnu n'est jamais servi : il est redirigé sous le workspace du `Referer`, qui doit être du même hôte, ou rend 404. La cible `/<id>/…` repasse par `resolve`. `TestPathOutsideItsWorkspaceRefused` couvre aussi les liens symboliques vers l'autre workspace."
+
+[[conformite.signal]]
+id = "S8"
+signal = "Les watchers tournent en permanence sur tous les workspaces."
+etat = "absent"
+constat = "Un seul watcher, sur `primary()` (`internal/server/server.go:82-83`), et aucun sur les autres workspaces fixes. C'est l'état transitoire que le journal du 2026-12-01 décide, précisément pour ne pas tomber sous S8 avant l'Étape 7."
+
+[[conformite.signal]]
+id = "S9"
+signal = "Le démon démarre sur un autre port que celui demandé sans échouer, comme le fait `listenWithFallback` : les hooks posteraient au mauvais port."
+etat = "absent"
+constat = "Il n'y a pas encore de démon ni de hook. `listenWithFallback` (`internal/server/server.go:410`) précède le Chantier et reste appelé (`server.go:89`) ; le diff n'y touche pas, et son retrait est prévu à l'Étape 9 (D9). À rejuger à la clôture."
+
+[conformite.symptome]
+symptome = "mdview sert une seule racine, fixée au lancement (`rootPath`/`realRoot`, `internal/server/server.go`) ; changer de projet passe par `mdvue`, qui tue mdview (`pkill -x mdview`) et le relance sur un autre répertoire. Le shell tient dans un `app.js` de 1275 lignes où chaque fonction nouvelle s'empile."
+etat = "persiste"
+constat = "Moitié levée : `app.js` fait 96 lignes et le shell tient en dix modules ES. Moitié encore là : mdview sert désormais plusieurs racines côte à côte (`/<id>/<chemin>`, vérification Étape 2), mais toujours fixées au lancement. Changer de projet passe donc encore par un redémarrage (`mdvue`), et il n'y a pas de démon. C'est attendu à ce point du Chantier (Étapes 8 à 13 non commencées)."
+dette = "R2"
+
+[[dette.actuelle]]
+id = "R1"
+nature = "alignement"
+emplacement = "Brief, C3 à C11"
+constat = "Les critères C3 à C11 sont invérifiables au commit audité : ils reposent en tout ou partie sur les Étapes 5 à 13, encore cochées `[ ]`. Ce qui en est déjà fait est acquis et testé : `ws` stable (C4), refus hors de la racine de son workspace (C6). Ce n'est pas un défaut du travail livré, et l'audit intermédiaire ne le reproche pas. Le modèle du rapport impose pourtant une dette `majeur` à tout critère invérifiable : celle-ci les regroupe, pour que le verdict le dise."
+solution = "Mener les Étapes 5 à 13, puis rejouer C3 à C11 à l'audit de clôture, qui rangera cette dette en corrigée critère par critère."
+trouvee = "01-285cc78"
+severite = "majeur"
+
+[[dette.actuelle]]
+id = "R2"
+nature = "alignement"
+emplacement = "Brief, Symptôme ; main.go:83-96, internal/server/server.go:55-80"
+constat = "Le symptôme ne disparaît qu'à moitié : `app.js` est découpé, mais les racines servies restent fixées au lancement (`server.New` sur `cfg.Paths`), sans enregistrement à chaud. Changer de projet demande toujours un redémarrage. C'est l'état attendu à mi-Chantier, sans coût propre."
+solution = "Les Étapes 8 (sessions), 9 (CLI et démon) et 13 (retrait de `mdvue`) lèvent le reste ; à constater à l'audit de clôture."
+trouvee = "01-285cc78"
+severite = "note"
+
+[[dette.actuelle]]
+id = "R3"
+nature = "qualité"
+emplacement = "internal/server/shell_test.go:27-36 ; internal/assets/assets.go:21-22"
+constat = "`TestShellFilesServed` ne vérifie que `app.js`, `logic.mjs` et `app.css`. Aucun test ne garantit que chaque module importé par le shell est embarqué : la liste `//go:embed` est tenue à la main, ce que le Brief signale (« chaque module nouveau doit y entrer »). Un module oublié — `workspaces.js` à l'Étape 11, ou un module scindé plus tard — rend 404 dans le navigateur et casse tout le shell, alors que `go test` et `node --test` restent verts. Défaillance silencieuse pour C1, visible seulement à la main."
+solution = "Dans `shell_test.go`, relever par regex les `from \"./<nom>\"` de chaque module servi, en partant d'`app.js`, et exiger 200 sur `/_mdview/<nom>` pour chacun. Un oubli dans `//go:embed` fait alors échouer `go test`."
+trouvee = "01-285cc78"
+severite = "avertissement"
+
+[verdict]
+valeur = "RÉSERVES"
+justification = "Le travail des Étapes 1 à 4 est sain. Le découpage d'`app.js` est mécanique et prouvé tel sur le code. Le registre de workspaces fixes et le routage `/<ws>/<chemin>` passent tous par `resolve`, et les tests couvrent l'évasion par remontée et par lien. C1 passe, `-race` compris. Aucun Hors-périmètre n'est entamé ni aucun Signal matérialisé. La seule `majeur`, R1, est mécanique : C3 à C11 attendent des Étapes non commencées, et un audit intermédiaire ne les reproche pas. Elle n'appelle rien d'autre que la suite du Chantier. À traiter avant l'Étape 6 ou l'Étape 11 : R3, un avertissement réel. Rien ne garde la liste `//go:embed` à jour des imports, et la prochaine addition de module peut casser le shell sans qu'aucun test ne rougisse."

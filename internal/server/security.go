@@ -45,12 +45,30 @@ func hostName(hostport string) string {
 	return strings.ToLower(strings.TrimSuffix(h, "."))
 }
 
+// writeRoute est la seule route qui admette une écriture : POST, avec
+// l'en-tête writeHeader. Une page d'une autre origine ne peut poser cet
+// en-tête sans préflight CORS, que rien n'accorde.
+const (
+	writeRoute       = "/api/workspaces"
+	writeHeader      = "X-Mdview"
+	writeHeaderValue = "1"
+)
+
 // guard enveloppe tout le routeur : aucune requête, WebSocket compris,
-// n'atteint un handler sans passer par lui.
+// n'atteint un handler sans passer par lui. Le contrôle de Host vient
+// d'abord, pour toute méthode.
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.allowedHosts[hostName(r.Host)] {
 			http.Error(w, "misdirected request", http.StatusMisdirectedRequest)
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == writeRoute {
+			if r.Header.Get(writeHeader) != writeHeaderValue {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -114,37 +132,4 @@ func checkServedTarget(path string) error {
 
 func escapesRoot(rel string) bool {
 	return rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel)
-}
-
-// resolve traduit un chemin d'URL en chemin de fichier sous la racine. Il
-// refuse la remontée, les noms de la liste de refus — sur le chemin demandé
-// comme sur la cible des liens — et les liens dont la cible sort de la racine.
-// Tout handler qui lit le disque passe par lui.
-func (s *Server) resolve(urlPath string) (string, error) {
-	resolved, err := resolvePath(s.rootPath, urlPath)
-	if err != nil {
-		return "", err
-	}
-
-	rel, err := filepath.Rel(s.rootPath, resolved)
-	if err != nil {
-		return "", err
-	}
-	if isDeniedPath(rel) {
-		return "", errDenied
-	}
-
-	target, err := filepath.EvalSymlinks(resolved)
-	if err != nil {
-		return "", err
-	}
-	relTarget, err := filepath.Rel(s.realRoot, target)
-	if err != nil || escapesRoot(relTarget) {
-		return "", errOutside
-	}
-	if isDeniedPath(relTarget) {
-		return "", errDenied
-	}
-
-	return resolved, nil
 }

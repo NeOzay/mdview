@@ -1,0 +1,464 @@
+# Posé par `audit new`. L'auditeur remplit chaque <À REMPLIR>, range chaque dette précédente
+# par `audit range`, ajoute les siennes par `audit dette`, et écrit le verdict en dernier.
+slug = "demon-multi-workspace"
+audit = "02-aac7604"
+rang = 2
+type = "clôture"
+date = 2026-12-01
+base = "main"
+commit = "aac7604"
+precedent = "01-285cc78"
+brief = ".claude/implementation/demon-multi-workspace.brief.md"
+suivi = ".claude/implementation/demon-multi-workspace.md"
+plan = ".claude/plans/snazzy-wiggling-reddy-of-3a192073-13e3-4ec6-8343-d34b3fd60562.md"
+
+[[verification]]
+origine = "Étape 1"
+commande = "`go test ./... && node --test internal/assets/tests/`, `node --check` par module, contrôle à la main"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 2"
+commande = "C1, `wc -l internal/assets/app.js` < 150, contrôle à la main (C2)"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 3"
+commande = "go test ./..."
+statut = "passée"
+sortie = """ok  \tgithub.com/jere-mie/mdview\t0.046s
+?   \tgithub.com/jere-mie/mdview/internal/assets\t[no test files]
+ok  \tgithub.com/jere-mie/mdview/internal/client\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/procfs\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/renderer\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/server\t1.301s
+ok  \tgithub.com/jere-mie/mdview/internal/watcher\t(cached)"""
+
+[[verification]]
+origine = "Étape 4"
+commande = "go test ./..."
+statut = "passée"
+sortie = """ok  \tgithub.com/jere-mie/mdview\t(cached)
+?   \tgithub.com/jere-mie/mdview/internal/assets\t[no test files]
+ok  \tgithub.com/jere-mie/mdview/internal/client\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/procfs\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/renderer\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/server\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/watcher\t(cached)"""
+
+[[verification]]
+origine = "Étape 5"
+commande = "go test ./..."
+statut = "passée"
+sortie = """ok  \tgithub.com/jere-mie/mdview\t(cached)
+?   \tgithub.com/jere-mie/mdview/internal/assets\t[no test files]
+ok  \tgithub.com/jere-mie/mdview/internal/client\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/procfs\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/renderer\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/server\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/watcher\t(cached)"""
+
+[[verification]]
+origine = "Étape 6"
+commande = "C1, contrôle à la main sur deux workspaces"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 7"
+commande = "`go test -race ./internal/...`, contrôle à la main"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 8"
+commande = "go test -race ./..."
+statut = "passée"
+sortie = """ok  \tgithub.com/jere-mie/mdview\t(cached)
+?   \tgithub.com/jere-mie/mdview/internal/assets\t[no test files]
+ok  \tgithub.com/jere-mie/mdview/internal/client\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/procfs\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/renderer\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/server\t(cached)
+ok  \tgithub.com/jere-mie/mdview/internal/watcher\t(cached)"""
+
+[[verification]]
+origine = "Étape 9"
+commande = "`go test ./...`, parcours C7 à la main"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 10"
+commande = "`systemd-analyze --user verify extras/systemd/mdview.service`, hook sans démon → code 0"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 11"
+commande = "C1, parcours C5 par `claude --settings extras/claude-hooks/settings.json`"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 12"
+commande = "C1, contrôle à la main (C6)"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "Étape 13"
+commande = "C1 à C11 rejoués, S1 et S4 contrôlés"
+statut = "non-exécutée"
+sortie = "vérification en prose, pas une commande : à mener par l'auditeur"
+
+[[verification]]
+origine = "C1"
+commande = "go test -race -count=1 ./... ; go vet ./... ; gofmt -l . ; node --test internal/assets/tests/"
+statut = "passée"
+sortie = """test=0 vet=0 (gofmt -l : aucune sortie) node=0
+ok  \tgithub.com/jere-mie/mdview\t1.254s
+?   \tgithub.com/jere-mie/mdview/internal/assets\t[no test files]
+ok  \tgithub.com/jere-mie/mdview/internal/client\t1.053s
+ok  \tgithub.com/jere-mie/mdview/internal/procfs\t1.027s
+ok  \tgithub.com/jere-mie/mdview/internal/renderer\t1.940s
+ok  \tgithub.com/jere-mie/mdview/internal/server\t3.144s
+ok  \tgithub.com/jere-mie/mdview/internal/watcher\t1.365s
+ℹ tests 40
+ℹ pass 40
+ℹ fail 0"""
+
+[[verification]]
+origine = "C2"
+commande = "wc -l internal/assets/app.js ; git diff --stat AE0 AE2 -- internal/assets/tests/ ; node --check internal/assets/*.js internal/assets/*.mjs"
+statut = "passée"
+sortie = """149 app.js
+(diff des tests entre AE0 et AE2 : vide)
+node --check : aucun échec"""
+
+[[verification]]
+origine = "C3"
+commande = "go test -count=1 -v -run 'TestWriteRouteGuarded|TestSessionsOfOneRepoShareAWorkspace|TestWorkspaceIDStable|TestDeadSessionMakesWorkspaceInactive|TestSessionEndAndForget|TestSessionStartWithEmptyHome|TestWatcherOnlyWhileWorkspaceWatched|TestChangeGoesOnlyToItsWorkspace|TestAPIResolveLongestPrefix|TestPathOutsideItsWorkspaceRefused|TestAPIWorkspacesActiveFirst|TestShellModulesAllServed|TestCLIWithoutDaemon|TestCLIWithDaemon|TestServeFailsOnBusyPort|TestNewFailsOnBusyPort' ./internal/server/ ."
+statut = "passée"
+sortie = """--- PASS: TestWatcherOnlyWhileWorkspaceWatched (0.18s)
+--- PASS: TestChangeGoesOnlyToItsWorkspace (0.20s)
+--- PASS: TestNewFailsOnBusyPort (0.00s)
+--- PASS: TestWriteRouteGuarded (0.00s)
+--- PASS: TestSessionsOfOneRepoShareAWorkspace (0.00s)
+--- PASS: TestDeadSessionMakesWorkspaceInactive (0.00s)
+--- PASS: TestSessionEndAndForget (0.00s)
+--- PASS: TestSessionStartWithEmptyHome (0.00s)
+--- PASS: TestShellModulesAllServed (0.01s)
+--- PASS: TestWorkspaceIDStable (0.00s)
+--- PASS: TestPathOutsideItsWorkspaceRefused (0.00s)
+--- PASS: TestAPIResolveLongestPrefix (0.00s)
+--- PASS: TestAPIWorkspacesActiveFirst (0.00s)
+ok  \tgithub.com/jere-mie/mdview/internal/server\t0.493s
+--- PASS: TestCLIWithoutDaemon (0.00s)
+--- PASS: TestCLIWithDaemon (0.01s)
+--- PASS: TestServeFailsOnBusyPort (0.00s)
+ok  \tgithub.com/jere-mie/mdview\t0.070s"""
+
+[[verification]]
+origine = "C3"
+commande = "binaire construit, mdview serve -p 18642 internal ; curl -X POST -H 'Host: evil.example' -H 'X-Mdview: 1' …/api/workspaces ; curl -X POST -d '{\"action\":\"add\",…}' …/api/workspaces (sans en-tête)"
+statut = "passée"
+sortie = """421
+403"""
+
+[[verification]]
+origine = "C5"
+commande = "mdview serve -p 18643 ; session-start POSTé avec le pid et le starttime d'un `sleep 300` (cwd du worktree, puis de /home/debian/projects/mdview) ; mdview status ; kill -9 du sleep ; 12 s ; mdview status"
+statut = "passée"
+sortie = """  demon-multi-workspace-157c38     session  actif    1 session(s)  …/worktrees/demon-multi-workspace
+  mdview-b20349                    session  actif    1 session(s)  /home/debian/projects/mdview
+(après kill -9)
+  demon-multi-workspace-157c38     session  inactif  0 session(s)  …/worktrees/demon-multi-workspace
+  mdview-b20349                    session  inactif  0 session(s)  /home/debian/projects/mdview"""
+
+[[verification]]
+origine = "C6"
+commande = "curl '…/api/resolve?path=<worktree>/internal/server/api.go' ; curl '…/api/resolve?path=/etc/passwd'"
+statut = "passée"
+sortie = """{"ws":"internal-c1a98b","url":"/internal-c1a98b/server/api.go"}
+404"""
+
+[[verification]]
+origine = "C7"
+commande = "mdview -p 18642 README.md (sans démon) ; mdview serve -p 18642 internal & ; mdview serve -p 18642 extras ; mdview -p 18642 extras/README.md ; mdview status -p 18642 ; mdview forget -p 18642 extras ; mdview forget -p 18642 internal"
+statut = "passée"
+sortie = """mdview: aucun démon mdview sur 127.0.0.1:18642
+open-sans-demon=1
+mdview: listen on 127.0.0.1:18642: listen tcp 127.0.0.1:18642: bind: address already in use
+serve-port-pris=1
+http://localhost:18642/#/extras-4f780e/README.md
+open=0
+mdview 0.3.0 sur 127.0.0.1:18642
+  internal-c1a98b                  fixe     actif    0 session(s)  …/internal
+  extras-4f780e                    ajouté   actif    0 session(s)  …/extras
+extras-4f780e oublié
+mdview: mdview daemon: 409 Conflict: a fixed workspace cannot be forgotten
+forget-fixe=1"""
+
+[[verification]]
+origine = "C9"
+commande = "HOME=$(mktemp -d) mdview serve -p 18644 ; session-start POSTé ; curl …/api/workspaces ; ls -A $HOME"
+statut = "passée"
+sortie = """{"ws":"demon-multi-workspace-157c38","url":"/demon-multi-workspace-157c38/"}
+{"version":"0.3.0","port":18644,"workspaces":[{"id":"demon-multi-workspace-157c38",…,"kind":"session","active":true,"sessions":[{"id":"h1",…,"name":"","status":"","tmux":""}],…
+(HOME vide à la fin)"""
+
+[[verification]]
+origine = "C10"
+commande = "systemd-analyze --user verify extras/systemd/mdview.service ; echo '{\"session_id\":\"x\",\"cwd\":\"'$PWD'\"}' | MDVIEW_PORT=18642 extras/claude-hooks/mdview-hook.sh start (sans démon)"
+statut = "passée"
+sortie = """verify=0
+hook-sans-demon=0"""
+
+[[conformite.critere]]
+id = "C1"
+critere = "`go test ./... && go vet ./... && test -z \"$(gofmt -l .)\"` et `node --test internal/assets/tests/` passent."
+etat = "atteint"
+constat = "Rejoué à aac7604 (vérification C1 ci-dessous) : `go test -race -count=1 ./...` 0, `go vet ./...` 0, `gofmt -l .` vide, `node --test internal/assets/tests/` 0 (40 tests, 0 échec). `node --check` passe aussi sur chaque module du shell."
+
+[[conformite.critere]]
+id = "C2"
+critere = "`app.js` n'est plus qu'un point d'entrée qui importe des modules ES, embarqués par `assets.go` et servis sans build ; les tests JS existants passent sans que leurs assertions changent ; arbre, onglets, recherche, panneau Chantier, liens et rechargement se comportent comme avant."
+etat = "atteint"
+constat = "`internal/assets/app.js` fait 149 lignes : imports de 12 modules ES, appels `init*()`, clavier global, ancre, `enterWorkspace`, connexion et démarrage (D2). Les modules sont nommés dans `//go:embed` (`assets.go:21-22`) et `TestShellModulesAllServed` (`shell_test.go:58-83`) suit leurs imports depuis `app.js` et exige 200 pour chacun. Aucun bundler ni étape de build (S1). `git diff --stat AE0 AE2 -- internal/assets/tests/` est vide : aucune assertion changée pendant le découpage ; les changements de l'Étape 6 suivent la décision du 2026-11-30 du journal. Le comportement à la main est consigné au Suivi (contrôles des Étapes 1, 2 et 6 faits par l'utilisateur le 2026-12-01, conformes) ; l'auditeur ne dispose pas de navigateur pour le rejouer."
+
+[[conformite.critere]]
+id = "C3"
+critere = "`POST /api/workspaces` sans l'en-tête maison est refusé, avec un `Host` étranger rend 421, avec l'en-tête enregistre le workspace (tests Go)."
+etat = "atteint"
+constat = "`TestWriteRouteGuarded` (`sessions_test.go:50-92`) : sans `X-Mdview` 403, `Host` étranger 421, POST sur une autre route 405, avec l'en-tête 200 et un workspace de plus — PASS. Rejoué sur le binaire : `curl -X POST` avec `Host: evil.example` → 421, sans en-tête → 403. Le garde (`security.go:60-82`) contrôle `Host` avant tout, puis n'admet le POST que sur `/api/workspaces` avec l'en-tête."
+
+[[conformite.critere]]
+id = "C4"
+critere = "Deux sessions d'un même dépôt donnent un seul workspace, un worktree en donne un second ; le `ws` d'une racine est identique après redémarrage (tests)."
+etat = "atteint"
+constat = "`TestSessionsOfOneRepoShareAWorkspace` (deux sessions, dont une en sous-répertoire → même `ws` ; worktree à `.git` fichier → second `ws`) et `TestWorkspaceIDStable` (`workspaceID` ne dépend que du chemin réel, D3) — PASS. Rejoué sur le binaire : une session dans ce worktree et une dans `/home/debian/projects/mdview` donnent deux workspaces distincts."
+
+[[conformite.critere]]
+id = "C5"
+critere = "Une session tuée par `kill -9`, sans `SessionEnd`, rend son workspace inactif (grisé, en fin de liste) ; « oublier » le retire."
+etat = "atteint"
+constat = "Côté serveur : `TestDeadSessionMakesWorkspaceInactive` (pid absent ou `starttime` changé → session retirée, workspace inactif), `TestAPIWorkspacesActiveFirst` (inactifs en fin de liste), `TestSessionEndAndForget` (oublier retire, un fixe refusé en 409) — PASS. Rejoué de bout en bout sur le binaire : session-start sur le pid d'un `sleep` réel, `kill -9`, en moins de 12 s `mdview status` le dit inactif. Côté interface : `.ws-inactive` à `opacity: 0.55` (`app.css:410`), bouton « oublier » sur les inactifs (`workspaces.js:128-136`) ; parcours par `claude --settings` fait par l'utilisateur le 2026-12-01, consigné au Suivi."
+
+[[conformite.critere]]
+id = "C6"
+critere = "`/#/<ws>/<chemin>` ouvre le fichier ; un chemin absolu va au workspace de plus long préfixe ; un chemin hors de la racine de son workspace est refusé (tests de `resolve`)."
+etat = "atteint"
+constat = "`TestPathOutsideItsWorkspaceRefused` (remontée et lien vers un autre workspace refusés) et `TestAPIResolveLongestPrefix` (racines imbriquées, chemin hors de tout workspace → 404) — PASS ; `wsForAbsolute` testé côté JS. Rejoué : `/api/resolve?path=<worktree>/internal/server/api.go` → `{ws: internal-c1a98b, url: /internal-c1a98b/server/api.go}`, `path=/etc/passwd` → 404. L'ouverture de `/#/<ws>/<chemin>` dans le navigateur est le contrôle à la main de l'Étape 12, consigné conforme au Suivi."
+
+[[conformite.critere]]
+id = "C7"
+critere = "`mdview <chemin>` avec le démon actif ajoute le workspace et affiche l'URL ; démon arrêté, il échoue avec un message et un code non nul ; les commandes de pilotage donnent le port et les workspaces, et en retirent un."
+etat = "atteint"
+constat = "`TestCLIWithoutDaemon`, `TestCLIWithDaemon`, `TestServeFailsOnBusyPort` — PASS. Parcours rejoué sur un binaire construit, port 18642 : démon arrêté, `mdview -p 18642 README.md` → « aucun démon mdview sur 127.0.0.1:18642 », code 1 ; démon lancé, `mdview -p 18642 extras/README.md` → URL `/#/extras-4f780e/README.md` ; `status` donne port, version et workspaces ; `forget extras` → oublié ; `forget` d'un fixe → code 1 ; second `serve` sur le port pris → échec, code 1. Les drapeaux doivent suivre la sous-commande (R5)."
+
+[[conformite.critere]]
+id = "C8"
+critere = "Un watcher fsnotify n'est actif que pour un workspace qu'un client regarde (test)."
+etat = "atteint"
+constat = "`TestWatcherOnlyWhileWorkspaceWatched` (`reload_test.go:147-188` : aucun watcher sans connexion, un seul démarrage pour deux connexions, B jamais démarré, arrêt après la grâce, pas de redémarrage dans la grâce) et `TestChangeGoesOnlyToItsWorkspace` — PASS sous `-race`. `server.New` ne démarre aucun watcher ; seul `handleWebSocket` appelle `watchers.acquire` (`server.go:206-225`)."
+
+[[conformite.critere]]
+id = "C9"
+critere = "Le démon démarre et enregistre les sessions sans `~/.claude/sessions/` (test avec un `HOME` vide)."
+etat = "atteint"
+constat = "`TestSessionStartWithEmptyHome` — PASS ; il passe toutefois par `newTestServer`, pas par `server.New` (R6). Rejoué donc sur le binaire : `HOME=<répertoire vide> mdview serve`, session-start accepté, `/api/workspaces` rend la session avec `name`/`status` vides, et le `HOME` reste vide à l'arrêt."
+
+[[conformite.critere]]
+id = "C10"
+critere = "`extras/` contient l'unité `systemd --user` (démon sur `127.0.0.1:8642`) et les scripts des hooks `SessionStart`/`SessionEnd`."
+etat = "atteint"
+constat = "`extras/systemd/mdview.service` (`ExecStart=%h/.local/bin/mdview serve -p 8642`, l'écoute sur 127.0.0.1 est imposée par `server.go:29`) ; `systemd-analyze --user verify` → 0. `extras/claude-hooks/mdview-hook.sh` (exécutable) et `settings.json` (SessionStart et SessionEnd) ; le hook sans démon sort en 0, rejoué."
+
+[[conformite.critere]]
+id = "C11"
+critere = "Les onglets du `localStorage` sont rangés sous une clé par workspace."
+etat = "atteint"
+constat = "`tabs.js:155` et `tabs.js:170` lisent et écrivent sous `tabsKey(state.ws)` ; `tabsKey` rend `mdview-tabs:<ws>`, assertion de `logic.test.mjs` — PASS. Aucun autre accès aux onglets dans `localStorage`."
+
+[[conformite.hors_perimetre]]
+exclusion = "Onglets côté serveur (`onglets-serveur`) : les onglets restent dans `localStorage`, avec une clé par workspace."
+etat = "respecté"
+constat = "Aucune route ni structure serveur ne porte d'onglet : `workspaceRequest` (`api.go:58-66`) n'a que des champs de session, de chemin et de workspace. Les onglets restent dans `tabs.js`, sous `localStorage`."
+
+[[conformite.hors_perimetre]]
+exclusion = "`moteur-nvim-treesitter`, `registres-et-lexique`, `diffs-git`, `journal-modifications-claude` : ni inclus ni empêchés."
+etat = "respecté"
+constat = "`git diff --stat main...aac7604` ne touche aucun moteur Neovim, registre, diff git ni journal. Le Chantier ajoute deux Éléments neufs de `road-map/` (`historique-onglets`, `onglet-mdview-reutilise`), relevés au contrôle de l'Étape 12 : de la prose, pas du code."
+
+[[conformite.hors_perimetre]]
+exclusion = "Poser les liens dans `~/.claude` (unité systemd, hooks, `settings.json`, `OUTILLAGE.md`) : fait plus tard, dans une session de `~/.claude`."
+etat = "respecté"
+constat = "`git -C ~/.claude status --short` rend `?? .claude/implementation/compaction-de-la-prose.brief.md` et rien d'autre, identique au relevé de référence du Suivi. `extras/README.md` décrit les liens à poser sans les poser ; `settings.json` vise `$HOME/.local/bin/mdview-hook.sh`, hors de `~/.claude` (journal, 2026-12-01)."
+
+[[conformite.hors_perimetre]]
+exclusion = "Authentification du navigateur."
+etat = "respecté"
+constat = "Aucun mécanisme d'authentification ajouté ; le README le dit (« No browser authentication »). L'en-tête `X-Mdview` est une garde anti-CSRF, pas une authentification."
+
+[[conformite.hors_perimetre]]
+exclusion = "Persister les workspaces ajoutés à chaud au-delà d'un redémarrage du démon."
+etat = "respecté"
+constat = "Aucun `WriteFile`, `os.Create` ni `MkdirAll` hors des tests dans `internal/` et `main.go` (grep). Le registre vit en mémoire (`workspaces.go:34-40`) ; le `ws` est stable par calcul (D3), sans état sur disque."
+
+[[conformite.hors_perimetre]]
+exclusion = "Le mode conversion `-c`/`-o` : supprimé, pas porté."
+etat = "respecté"
+constat = "`main.go` ne définit plus que `-p`/`-port` et `-v`/`-version` ; `-c`, `-o` et `-H` ont disparu, le README ne les cite plus. Le renderer n'a pas reçu de code de conversion."
+
+[[conformite.signal]]
+id = "S1"
+signal = "Un bundler, un `package.json` de build ou une étape de génération des assets apparaît."
+etat = "absent"
+constat = "`git diff --name-only main...aac7604` ne contient aucun `package.json`, config de bundler, Makefile ni `go:generate`. Les modules sont servis tels quels par `//go:embed` et `handleShellFile`."
+
+[[conformite.signal]]
+id = "S2"
+signal = "Une Étape de découpage change un comportement ou une assertion de test."
+etat = "absent"
+constat = "`git diff --stat AE0 AE2 -- internal/assets/tests/` est vide. Les assertions changées en AE6 (`hashToPath`/`pathToHash` préfixés) sont hors découpage, et couvertes par la décision du 2026-11-30 du journal."
+
+[[conformite.signal]]
+id = "S3"
+signal = "Une route d'écriture admet une requête sans l'en-tête maison ou sans le contrôle de `Host`, ou le démon écoute ailleurs que sur `127.0.0.1`."
+etat = "absent"
+constat = "`guard` (`security.go:60-82`) contrôle `Host` d'abord, puis n'admet un POST que sur `/api/workspaces` avec `X-Mdview: 1` ; toute autre méthode → 405. `listenHost` est la constante `127.0.0.1` (`server.go:29`), sans drapeau pour la changer ; `ss -ltnp` sur le binaire lancé montre `127.0.0.1:18642` seul."
+
+[[conformite.signal]]
+id = "S4"
+signal = "Le Chantier écrit dans `~/.claude`."
+etat = "absent"
+constat = "`git -C ~/.claude status --short` identique au relevé de référence noté au Suivi. Le code ne fait que lire `~/.claude/sessions/<pid>.json` (`sessions.go:65-83`), jamais n'y écrit."
+
+[[conformite.signal]]
+id = "S5"
+signal = "Les onglets, ou les workspaces ajoutés à chaud, sont persistés côté serveur."
+etat = "absent"
+constat = "Aucune écriture disque hors tests (grep `WriteFile|os.Create|MkdirAll`). Le registre est en mémoire seulement."
+
+[[conformite.signal]]
+id = "S6"
+signal = "Une fonction dépend de la présence ou du format de `~/.claude/sessions/*.json`."
+etat = "absent"
+constat = "Seul `sessionBonus` (`sessions.go:65-83`) lit ce répertoire, à l'affichage : fichier absent, illisible ou de forme inattendue → champs vides (`TestSessionBonus`). La vie d'une session passe par `/proc` (`processAlive`), le pid par `client.SessionProcess`. Démon rejoué avec un `HOME` vide : sessions enregistrées."
+
+[[conformite.signal]]
+id = "S7"
+signal = "Un chemin est servi sans passer par `resolve` confiné à la racine de son workspace."
+etat = "absent"
+constat = "Lu : `serveWorkspacePath` (`server.go:258`), `handleTree` (`api.go`, `ws.resolve` sur le répertoire et sur chaque entrée), `listFiles` (resolve sur les liens), `handleResolve` et `registry.add` par `urlFor`, `listChantiers`/`latestReport` par `urlFor`/`resolve` avant toute lecture. `/_mdview/` ne sert que l'`embed.FS`. Tests de refus inter-workspaces PASS."
+
+[[conformite.signal]]
+id = "S8"
+signal = "Les watchers tournent en permanence sur tous les workspaces."
+etat = "absent"
+constat = "`watchers.acquire`/`release` (`hub.go`) n'est appelé que par `handleWebSocket` ; arrêt 30 s après la dernière connexion. `TestWatcherOnlyWhileWorkspaceWatched` PASS (voir C8)."
+
+[[conformite.signal]]
+id = "S9"
+signal = "Le démon démarre sur un autre port que celui demandé sans échouer, comme le fait `listenWithFallback` : les hooks posteraient au mauvais port."
+etat = "absent"
+constat = "`listenWithFallback` a disparu (grep vide) ; `server.New` échoue sur `net.Listen` (`server.go:95-103`). `TestNewFailsOnBusyPort` et `TestServeFailsOnBusyPort` PASS ; rejoué : second `serve` sur le port pris → « address already in use », code 1."
+
+[conformite.symptome]
+symptome = "mdview sert une seule racine, fixée au lancement (`rootPath`/`realRoot`, `internal/server/server.go`) ; changer de projet passe par `mdvue`, qui tue mdview (`pkill -x mdview`) et le relance sur un autre répertoire. Le shell tient dans un `app.js` de 1275 lignes où chaque fonction nouvelle s'empile."
+etat = "disparu"
+constat = "La racine unique (`rootPath`/`realRoot`) est remplacée par un registre (`workspaces.go`) qui ajoute des workspaces à chaud : rejoué, un démon lancé sans répertoire sert une session, puis un chemin ajouté par `mdview <chemin>`, sans redémarrage. `mdvue` et `mdstop` ne figurent plus dans `~/.zshrc` (grep vide). `app.js` passe de 1275 à 149 lignes, le reste réparti en 12 modules ES."
+
+[[dette.precedente]]
+id = "R1"
+nature = "alignement"
+emplacement = "Brief, C3 à C11"
+constat = "Les critères C3 à C11 sont invérifiables au commit audité : ils reposent en tout ou partie sur les Étapes 5 à 13, encore cochées `[ ]`. Ce qui en est déjà fait est acquis et testé : `ws` stable (C4), refus hors de la racine de son workspace (C6). Ce n'est pas un défaut du travail livré, et l'audit intermédiaire ne le reproche pas. Le modèle du rapport impose pourtant une dette `majeur` à tout critère invérifiable : celle-ci les regroupe, pour que le verdict le dise."
+trouvee = "01-285cc78"
+solution = "Mener les Étapes 5 à 13, puis rejouer C3 à C11 à l'audit de clôture, qui rangera cette dette en corrigée critère par critère."
+severite = "majeur"
+
+[[dette.precedente]]
+id = "R2"
+nature = "alignement"
+emplacement = "Brief, Symptôme ; main.go:83-96, internal/server/server.go:55-80"
+constat = "Le symptôme ne disparaît qu'à moitié : `app.js` est découpé, mais les racines servies restent fixées au lancement (`server.New` sur `cfg.Paths`), sans enregistrement à chaud. Changer de projet demande toujours un redémarrage. C'est l'état attendu à mi-Chantier, sans coût propre."
+trouvee = "01-285cc78"
+solution = "Les Étapes 8 (sessions), 9 (CLI et démon) et 13 (retrait de `mdvue`) lèvent le reste ; à constater à l'audit de clôture."
+severite = "note"
+
+[[dette.precedente]]
+id = "R3"
+nature = "qualité"
+emplacement = "internal/server/shell_test.go:27-36 ; internal/assets/assets.go:21-22"
+constat = "`TestShellFilesServed` ne vérifie que `app.js`, `logic.mjs` et `app.css`. Aucun test ne garantit que chaque module importé par le shell est embarqué : la liste `//go:embed` est tenue à la main, ce que le Brief signale (« chaque module nouveau doit y entrer »). Un module oublié — `workspaces.js` à l'Étape 11, ou un module scindé plus tard — rend 404 dans le navigateur et casse tout le shell, alors que `go test` et `node --test` restent verts. Défaillance silencieuse pour C1, visible seulement à la main."
+trouvee = "01-285cc78"
+solution = "Dans `shell_test.go`, relever par regex les `from \"./<nom>\"` de chaque module servi, en partant d'`app.js`, et exiger 200 sur `/_mdview/<nom>` pour chacun. Un oubli dans `//go:embed` fait alors échouer `go test`."
+severite = "avertissement"
+
+[[dette.actuelle]]
+id = "R4"
+nature = "qualité"
+emplacement = "internal/server/security.go:24-35 ; internal/server/security_test.go:20-27, 83-91"
+constat = "D10 supprime `-H` et fixe l'écoute à la constante `127.0.0.1`, mais `allowedHostSet(listenHost)` garde son paramètre, son commentaire dit toujours « plus la valeur de -H », et `TestGuardAcceptsLoopbackAndListenHost` vérifie encore qu'un hôte arbitraire (`mybox:9000`) passe le garde quand on le lui donne. Aucun chemin de production ne peut fournir ce nom : le test prouve une capacité morte, et le commentaire fait croire au lecteur du garde (S3) qu'un nom d'hôte libre peut être admis. Rien n'est faux à l'exécution."
+solution = "Retirer le paramètre d'`allowedHostSet` (les noms de boucle locale seuls), corriger son commentaire, retirer `mybox` du test et le paramètre `listenHost` de `newTestServer`."
+trouvee = "02-aac7604"
+severite = "avertissement"
+
+[[dette.actuelle]]
+id = "R5"
+nature = "qualité"
+emplacement = "main.go:56-64"
+constat = "La sous-commande n'est reconnue qu'en premier argument : `mdview -p 18649 status` prend `status` pour un chemin et répond « stat /tmp/status: no such file or directory », code 1 (rejoué). L'usage écrit bien `mdview status [-p port]`, donc l'ordre est documenté ; mais l'erreur n'oriente pas vers la bonne forme."
+solution = "Au choix : chercher la sous-commande après les drapeaux (`flags.Parse` puis `flags.Arg(0)`), ou refuser un drapeau placé avant une sous-commande connue avec un message qui renvoie à l'usage."
+trouvee = "02-aac7604"
+severite = "note"
+
+[[dette.actuelle]]
+id = "R6"
+nature = "dette induite"
+emplacement = "internal/server/security_test.go:20-42 ; internal/server/server.go:64-93"
+constat = "`newTestServer` monte le `Server` à la main et recopie désormais sept initialisations de `server.New` (registre, hub, watchers, `procRoot`, `sessionsDir`, `onChange`, upgrader). Le motif préexistait sur `main`, le Chantier l'a élargi. Conséquence : un champ ajouté à `New` et oublié ici diverge sans bruit, et les tests serveur — dont `TestSessionStartWithEmptyHome` pour C9 — n'exercent pas le démarrage réel. C9 a été rejoué à la main sur le binaire, conforme : coût futur seulement."
+solution = "Extraire de `New` un constructeur sans écoute (`newServer(cfg)` qui monte tout sauf le listener), appelé par `New` et par `newTestServer`, qui ne remplace ensuite que `procRoot`, `sessionsDir` et le démarreur de watchers."
+trouvee = "02-aac7604"
+severite = "note"
+
+[[dette.corrigee]]
+id = "R1"
+nature = "alignement"
+emplacement = "Brief, C3 à C11"
+constat = "Les critères C3 à C11 sont invérifiables au commit audité : ils reposent en tout ou partie sur les Étapes 5 à 13, encore cochées `[ ]`. Ce qui en est déjà fait est acquis et testé : `ws` stable (C4), refus hors de la racine de son workspace (C6). Ce n'est pas un défaut du travail livré, et l'audit intermédiaire ne le reproche pas. Le modèle du rapport impose pourtant une dette `majeur` à tout critère invérifiable : celle-ci les regroupe, pour que le verdict le dise."
+trouvee = "01-285cc78"
+solution = "Mener les Étapes 5 à 13, puis rejouer C3 à C11 à l'audit de clôture, qui rangera cette dette en corrigée critère par critère."
+severite = "majeur"
+corrigee = "02-aac7604"
+preuve = "C3 à C11 rejoués à aac7604 : go test -race -count=1 ./... → ok (TestWriteRouteGuarded, TestSessionsOfOneRepoShareAWorkspace, TestWorkspaceIDStable, TestDeadSessionMakesWorkspaceInactive, TestSessionEndAndForget, TestSessionStartWithEmptyHome, TestWatcherOnlyWhileWorkspaceWatched, TestAPIResolveLongestPrefix, TestCLIWithDaemon, TestCLIWithoutDaemon → PASS) ; parcours CLI sur binaire construit (serve, mdview <chemin>, status, forget, démon arrêté → code 1, port pris → code 1) ; systemd-analyze --user verify → 0 ; voir les [[verification]] C1 à C11 de ce rapport."
+
+[[dette.corrigee]]
+id = "R2"
+nature = "alignement"
+emplacement = "Brief, Symptôme ; main.go:83-96, internal/server/server.go:55-80"
+constat = "Le symptôme ne disparaît qu'à moitié : `app.js` est découpé, mais les racines servies restent fixées au lancement (`server.New` sur `cfg.Paths`), sans enregistrement à chaud. Changer de projet demande toujours un redémarrage. C'est l'état attendu à mi-Chantier, sans coût propre."
+trouvee = "01-285cc78"
+solution = "Les Étapes 8 (sessions), 9 (CLI et démon) et 13 (retrait de `mdvue`) lèvent le reste ; à constater à l'audit de clôture."
+severite = "note"
+corrigee = "02-aac7604"
+preuve = "internal/server/workspaces.go:84-170 (sessionStart, add, forget à chaud) ; parcours : session-start POSTé sur un démon lancé sans répertoire → workspace servi sans redémarrage ; grep mdvue|mdstop ~/.zshrc → aucun résultat (code 1) ; wc -l internal/assets/app.js → 149."
+
+[[dette.corrigee]]
+id = "R3"
+nature = "qualité"
+emplacement = "internal/server/shell_test.go:27-36 ; internal/assets/assets.go:21-22"
+constat = "`TestShellFilesServed` ne vérifie que `app.js`, `logic.mjs` et `app.css`. Aucun test ne garantit que chaque module importé par le shell est embarqué : la liste `//go:embed` est tenue à la main, ce que le Brief signale (« chaque module nouveau doit y entrer »). Un module oublié — `workspaces.js` à l'Étape 11, ou un module scindé plus tard — rend 404 dans le navigateur et casse tout le shell, alors que `go test` et `node --test` restent verts. Défaillance silencieuse pour C1, visible seulement à la main."
+trouvee = "01-285cc78"
+solution = "Dans `shell_test.go`, relever par regex les `from \"./<nom>\"` de chaque module servi, en partant d'`app.js`, et exiger 200 sur `/_mdview/<nom>` pour chacun. Un oubli dans `//go:embed` fait alors échouer `go test`."
+severite = "avertissement"
+corrigee = "02-aac7604"
+preuve = "internal/server/shell_test.go:55-83 (TestShellModulesAllServed suit les imports depuis app.js et exige 200 text/javascript) ; go test -count=1 -run TestShellModulesAllServed ./internal/server/ → --- PASS."
+
+[verdict]
+valeur = "FAVORABLE"
+justification = "Les onze critères sont atteints, chacun par un test qui passe et, pour C3, C5, C6, C7, C9 et C10, par un parcours rejoué sur un binaire construit à aac7604. Aucune exclusion n'est entamée, aucun signal ne s'est matérialisé, le symptôme a disparu. Les trois dettes précédentes sont corrigées. Il reste un seul avertissement, R4 : un reste de `-H` (paramètre, commentaire et test d'une capacité morte) sans effet à l'exécution. Les deux notes ne coûtent rien aujourd'hui : R5 est un ordre de drapeaux pourtant documenté, R6 une duplication de test qui préexistait. Ce poids ne justifie pas de réserve."

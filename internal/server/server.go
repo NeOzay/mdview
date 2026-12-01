@@ -19,30 +19,40 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/jere-mie/mdview/internal/assets"
+	"github.com/jere-mie/mdview/internal/procfs"
 	"github.com/jere-mie/mdview/internal/renderer"
 	"github.com/jere-mie/mdview/internal/watcher"
 )
 
+// listenHost est la seule adresse d'écoute : le démon ne sert que la
+// machine locale (S3).
+const listenHost = "127.0.0.1"
+
 type Config struct {
-	Path     string
+	// Paths sont les répertoires servis, un workspace fixe chacun ; aucun,
+	// le démon ne sert que les sessions et les chemins ajoutés.
+	Paths []string
+	// Port est le port d'écoute ; 0 en prend un libre (tests).
 	Port     int
-	Host     string
 	Version  string
 	Renderer *renderer.Renderer
 }
 
 type Server struct {
-	rootPath   string
-	realRoot   string
-	targetFile string
-	fileMode   bool
+	workspaces *registry
 	version    string
+	port       int
 	renderer   *renderer.Renderer
 	appTmpl    *template.Template
 	listener   net.Listener
 	httpServer *http.Server
 	hub        *hub
-	watcher    *watcher.Watcher
+	watchers   *watchers
+	// procRoot et sessionsDir sont /proc et ~/.claude/sessions, remplacés
+	// en test (sessions.go).
+	procRoot    string
+	sessionsDir string
+	stopReap    chan struct{}
 	// allowedHosts porte les noms admis dans l'en-tête Host et l'origine
 	// WebSocket (security.go).
 	allowedHosts map[string]bool
@@ -54,49 +64,51 @@ func New(cfg Config) (*Server, error) {
 		return nil, errors.New("renderer is required")
 	}
 
-	info, err := os.Stat(cfg.Path)
-	if err != nil {
-		return nil, fmt.Errorf("stat path: %w", err)
-	}
-	if err := checkServedTarget(cfg.Path); err != nil {
-		return nil, err
-	}
-
 	s := &Server{
-		version:  cfg.Version,
-		renderer: cfg.Renderer,
-		appTmpl:  template.Must(template.New("app").Parse(assets.AppTemplate())),
-		hub:      newHub(),
+		workspaces: newRegistry(),
+		version:    cfg.Version,
+		renderer:   cfg.Renderer,
+		appTmpl:    template.Must(template.New("app").Parse(assets.AppTemplate())),
+		hub:        newHub(),
 	}
-	s.allowedHosts = allowedHostSet(cfg.Host)
+	s.allowedHosts = allowedHostSet(listenHost)
 	s.upgrader = websocket.Upgrader{CheckOrigin: s.checkOrigin}
 
-	if info.IsDir() {
-		s.rootPath = cfg.Path
-	} else {
-		s.fileMode = true
-		s.targetFile = cfg.Path
-		s.rootPath = filepath.Dir(cfg.Path)
-	}
-	if s.realRoot, err = filepath.EvalSymlinks(s.rootPath); err != nil {
-		return nil, fmt.Errorf("resolve root: %w", err)
+	for _, p := range cfg.Paths {
+		info, err := os.Stat(p)
+		if err != nil {
+			return nil, fmt.Errorf("stat path: %w", err)
+		}
+		if !info.IsDir() {
+			return nil, fmt.Errorf("%s is not a directory", p)
+		}
+		if _, err := s.workspaces.addFixed(p); err != nil {
+			return nil, err
+		}
 	}
 
-	fileWatcher, err := watcher.New(cfg.Path, s.onFileEvent)
-	if err != nil {
-		return nil, fmt.Errorf("create watcher: %w", err)
-	}
-	s.watcher = fileWatcher
+	s.watchers = newWatchers(watchGrace, s.startWatcher)
+	s.procRoot = procfs.Root
+	s.sessionsDir = defaultSessionsDir()
+	s.workspaces.onChange = s.workspacesChanged
 
-	listener, actualPort, err := listenWithFallback(cfg.Host, cfg.Port, 1000)
+	// Un port pris fait échouer le démarrage : les hooks et la CLI
+	// posteraient sinon à un autre démon, ou à rien (S9).
+	if cfg.Port < 0 || cfg.Port > 65535 {
+		return nil, fmt.Errorf("invalid server port %d", cfg.Port)
+	}
+	listener, err := net.Listen("tcp", listenAddr(listenHost, cfg.Port))
 	if err != nil {
-		_ = s.watcher.Close()
-		return nil, err
+		return nil, fmt.Errorf("listen on %s: %w", listenAddr(listenHost, cfg.Port), err)
 	}
 	s.listener = listener
+	s.port = listener.Addr().(*net.TCPAddr).Port
+
+	s.stopReap = make(chan struct{})
+	go s.reapLoop(s.stopReap)
 
 	s.httpServer = &http.Server{
-		Addr:              listenAddr(cfg.Host, actualPort),
+		Addr:              listenAddr(listenHost, s.port),
 		Handler:           s.handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -104,17 +116,34 @@ func New(cfg Config) (*Server, error) {
 	return s, nil
 }
 
-// onFileEvent traduit un événement du watcher en messages du hub : `change`
-// porte le chemin d'URL du fichier, `tree` suit une création, une suppression
-// ou un renommage. Un chemin refusé ne se diffuse pas.
-func (s *Server) onFileEvent(event watcher.Event) {
-	rel, err := filepath.Rel(s.rootPath, event.Path)
+// workspacesChanged prévient toutes les connexions que la liste des
+// workspaces a changé.
+func (s *Server) workspacesChanged() {
+	s.hub.BroadcastAll(message{Type: msgWorkspaces})
+}
+
+// startWatcher surveille la racine d'un workspace ; ses événements partent
+// aux connexions de ce workspace.
+func (s *Server) startWatcher(ws *workspace) (io.Closer, error) {
+	w, err := watcher.New(ws.root, func(event watcher.Event) { s.onFileEvent(ws, event) })
+	if err != nil {
+		return nil, fmt.Errorf("create watcher: %w", err)
+	}
+	return w, nil
+}
+
+// onFileEvent traduit un événement du watcher d'un workspace en messages du
+// hub : `change` porte le chemin d'URL du fichier, préfixé du workspace,
+// `tree` suit une création, une suppression ou un renommage. Un chemin
+// refusé ne se diffuse pas.
+func (s *Server) onFileEvent(ws *workspace, event watcher.Event) {
+	rel, err := filepath.Rel(ws.root, event.Path)
 	if err != nil || escapesRoot(rel) || isDeniedPath(rel) {
 		return
 	}
-	s.hub.Broadcast(message{Type: msgChange, Path: "/" + filepath.ToSlash(rel)})
-	if event.Tree && !s.fileMode {
-		s.hub.Broadcast(message{Type: msgTree})
+	s.hub.Broadcast(ws.id, message{Type: msgChange, Path: "/" + ws.id + "/" + filepath.ToSlash(rel)})
+	if event.Tree {
+		s.hub.Broadcast(ws.id, message{Type: msgTree})
 	}
 }
 
@@ -123,6 +152,8 @@ func (s *Server) onFileEvent(event watcher.Event) {
 func (s *Server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", s.handleWebSocket)
+	mux.HandleFunc("/api/workspaces", s.handleWorkspacesRoute)
+	mux.HandleFunc("/api/resolve", s.handleResolve)
 	mux.HandleFunc("/api/tree", s.handleTree)
 	mux.HandleFunc("/api/files", s.handleFiles)
 	mux.HandleFunc("/api/chantiers", s.handleChantiers)
@@ -152,25 +183,37 @@ func (s *Server) Run(ctx context.Context) error {
 }
 
 func (s *Server) Shutdown(ctx context.Context) error {
-	if s.watcher != nil {
-		if err := s.watcher.Close(); err != nil {
-			return err
-		}
+	if s.stopReap != nil {
+		close(s.stopReap)
+		s.stopReap = nil
+	}
+	if err := s.watchers.closeAll(); err != nil {
+		return err
 	}
 
 	s.hub.Close()
 	return s.httpServer.Shutdown(ctx)
 }
 
+// handleWebSocket ouvre la connexion d'un client sur le workspace de ?ws= :
+// shell ou page, il ne reçoit que les messages de ce workspace, et tient son
+// watcher en marche tant qu'il est connecté.
 func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
+	ws := s.wsFromQuery(r)
+	if ws == nil {
+		http.NotFound(w, r)
+		return
+	}
 	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
 	}
 
-	s.hub.Add(conn)
+	s.hub.Add(conn, ws.id)
+	s.watchers.acquire(ws)
 	defer func() {
 		s.hub.Remove(conn)
+		s.watchers.release(ws)
 		_ = conn.Close()
 	}()
 
@@ -181,31 +224,38 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// handleRequest sert le shell sur /, et un chemin /<ws>/<chemin> dans son
+// workspace. Un premier segment qui n'est pas un workspace, demandé depuis
+// une page d'un workspace — un lien ou une image absolus-racine —, est
+// redirigé sous ce workspace ; sinon il est introuvable.
 func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
-	if s.fileMode {
-		s.handleFileMode(w, r)
-		return
-	}
-
-	s.handleDirectoryMode(w, r)
-}
-
-func (s *Server) handleFileMode(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
-		http.NotFound(w, r)
-		return
-	}
-
-	s.renderMarkdownFile(w, r, s.targetFile, filepath.Base(s.targetFile), "/"+filepath.Base(s.targetFile))
-}
-
-func (s *Server) handleDirectoryMode(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/" {
 		s.renderShell(w)
 		return
 	}
 
-	resolvedPath, err := s.resolve(r.URL.Path)
+	id, rest := splitWsPath(r.URL.Path)
+	ws := s.workspaces.get(id)
+	if ws == nil {
+		if from := s.workspaces.fromReferer(r); from != nil {
+			target := "/" + from.id + r.URL.EscapedPath()
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		}
+		notFoundPage(w, r)
+		return
+	}
+	s.serveWorkspacePath(w, r, ws, rest)
+}
+
+// serveWorkspacePath sert rest, chemin sous la racine de ws : il passe
+// toujours par ws.resolve. Les liens et le rechargement portent le chemin
+// d'URL complet, préfixe compris.
+func (s *Server) serveWorkspacePath(w http.ResponseWriter, r *http.Request, ws *workspace, rest string) {
+	resolvedPath, err := ws.resolve(rest)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			notFoundPage(w, r)
@@ -241,11 +291,11 @@ func (s *Server) handleDirectoryMode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isMarkdownFile(resolvedPath) {
-		s.renderMarkdownFile(w, r, resolvedPath, filepath.Base(resolvedPath), r.URL.Path)
+		s.renderMarkdownFile(w, r, ws, resolvedPath, filepath.Base(resolvedPath), r.URL.Path)
 		return
 	}
 
-	s.serveFile(w, r, resolvedPath, info)
+	s.serveFile(w, r, ws, resolvedPath, info)
 }
 
 // serveRaw sert le fichier tel quel, en texte brut : rien de servi ne
@@ -265,7 +315,7 @@ func serveRaw(w http.ResponseWriter, r *http.Request, filePath string, info os.F
 
 // serveFile rend un fichier texte en page colorée, ou sert un autre fichier
 // sous le type de son extension, sans laisser le navigateur le deviner.
-func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, filePath string, info os.FileInfo) {
+func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, ws *workspace, filePath string, info os.FileInfo) {
 	f, err := os.Open(filePath)
 	if err != nil {
 		http.Error(w, "failed to read file", http.StatusInternalServerError)
@@ -282,7 +332,7 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, filePath stri
 	head = head[:n]
 
 	if renderer.IsText(filePath, head) {
-		s.renderCodeFile(w, r, f, info)
+		s.renderCodeFile(w, r, ws, f, info)
 		return
 	}
 
@@ -303,11 +353,11 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, filePath stri
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
-func (s *Server) renderCodeFile(w http.ResponseWriter, r *http.Request, f *os.File, info os.FileInfo) {
+func (s *Server) renderCodeFile(w http.ResponseWriter, r *http.Request, ws *workspace, f *os.File, info os.FileInfo) {
 	opts := renderer.Options{
 		Title:          info.Name(),
 		LiveReload:     true,
-		ReloadEndpoint: "/ws",
+		ReloadEndpoint: reloadEndpoint(ws),
 		ReloadPath:     r.URL.Path,
 		RawURL:         (&url.URL{Path: r.URL.Path, RawQuery: "raw"}).String(),
 	}
@@ -334,9 +384,15 @@ func (s *Server) renderCodeFile(w http.ResponseWriter, r *http.Request, f *os.Fi
 	_, _ = w.Write(rendered)
 }
 
+// reloadEndpoint est l'adresse WebSocket d'une page de ws : elle ne reçoit
+// que les messages de son workspace.
+func reloadEndpoint(ws *workspace) string {
+	return "/ws?ws=" + url.QueryEscape(ws.id)
+}
+
 // renderMarkdownFile rend un Markdown ; reloadPath est le chemin dont un
 // message `change` recharge la page.
-func (s *Server) renderMarkdownFile(w http.ResponseWriter, r *http.Request, filePath string, title string, reloadPath string) {
+func (s *Server) renderMarkdownFile(w http.ResponseWriter, r *http.Request, ws *workspace, filePath string, title string, reloadPath string) {
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		http.Error(w, "failed to read file", http.StatusInternalServerError)
@@ -346,7 +402,7 @@ func (s *Server) renderMarkdownFile(w http.ResponseWriter, r *http.Request, file
 	rendered, err := s.renderer.Render(content, renderer.Options{
 		Title:          title,
 		LiveReload:     true,
-		ReloadEndpoint: "/ws",
+		ReloadEndpoint: reloadEndpoint(ws),
 		ReloadPath:     reloadPath,
 	})
 	if err != nil {
@@ -389,34 +445,7 @@ func isMarkdownFile(filePath string) bool {
 }
 
 func listenAddr(host string, port int) string {
-	if host == "" {
-		host = "127.0.0.1"
-	}
 	return net.JoinHostPort(host, fmt.Sprintf("%d", port))
-}
-
-func listenWithFallback(host string, startPort int, maxAttempts int) (net.Listener, int, error) {
-	if host == "" {
-		host = "127.0.0.1"
-	}
-	if startPort < 1 || startPort > 65535 {
-		return nil, 0, fmt.Errorf("invalid server port %d", startPort)
-	}
-
-	var lastErr error
-	for attempt := 0; attempt < maxAttempts && startPort+attempt <= 65535; attempt++ {
-		candidatePort := startPort + attempt
-		listener, err := net.Listen("tcp", listenAddr(host, candidatePort))
-		if err == nil {
-			return listener, candidatePort, nil
-		}
-		lastErr = err
-	}
-
-	if lastErr == nil {
-		lastErr = errors.New("no ports available")
-	}
-	return nil, 0, fmt.Errorf("listen on %s starting at %d: %w", host, startPort, lastErr)
 }
 
 func (s *Server) ListenAddr() string {

@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -17,7 +18,7 @@ func TestRootServesShell(t *testing.T) {
 		t.Fatalf("code = %d, type = %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
 	body := rec.Body.String()
-	for _, c := range []string{`id="tree"`, `id="content"`, `id="tabs"`, `<script type="module" src="/_mdview/app.js">`, `href="/_mdview/app.css"`, `racine — mdview`} {
+	for _, c := range []string{`id="tree"`, `id="content"`, `id="tabs"`, `<script type="module" src="/_mdview/app.js">`, `href="/_mdview/app.css"`, `id="ws-button"`, `id="ws-menu"`} {
 		if !strings.Contains(body, c) {
 			t.Errorf("expected shell to contain %q", c)
 		}
@@ -51,16 +52,33 @@ func TestShellFilesServed(t *testing.T) {
 	}
 }
 
-func TestFileModeRootStillRendersFile(t *testing.T) {
-	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "seul.md"), "# Seul")
-	s := newTestServer(t, root, "")
-	s.fileMode = true
-	s.targetFile = filepath.Join(root, "seul.md")
+// moduleImport relève les modules relatifs qu'un module ES importe.
+var moduleImport = regexp.MustCompile(`(?m)(?:^import|\bfrom)\s*"\./([^"]+)"`)
 
-	body := fetch(t, s.handler(), http.MethodGet, "/").Body.String()
-	if strings.Contains(body, `id="tree"`) || !strings.Contains(body, `<h1 id="seul">Seul</h1>`) {
-		t.Fatalf("expected file mode to render the file alone")
+// Tout module qu'app.js importe, de proche en proche, est servi : un module
+// absent de //go:embed casserait tout le shell.
+func TestShellModulesAllServed(t *testing.T) {
+	h := newTestServer(t, t.TempDir(), "").handler()
+
+	seen := map[string]bool{"app.js": true}
+	queue := []string{"app.js"}
+	for len(queue) > 0 {
+		name := queue[0]
+		queue = queue[1:]
+		rec := fetch(t, h, http.MethodGet, shellPrefix+name)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/javascript; charset=utf-8" {
+			t.Errorf("%s: code = %d, type = %q, want 200 text/javascript", name, rec.Code, rec.Header().Get("Content-Type"))
+			continue
+		}
+		for _, m := range moduleImport.FindAllStringSubmatch(rec.Body.String(), -1) {
+			if !seen[m[1]] {
+				seen[m[1]] = true
+				queue = append(queue, m[1])
+			}
+		}
+	}
+	if len(seen) < 3 {
+		t.Fatalf("modules relevés = %v : le relevé des imports ne voit rien", seen)
 	}
 }
 
@@ -68,7 +86,8 @@ func TestDirectoriesRedirectToShell(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "internal", "a.md"), "x")
 	writeFile(t, filepath.Join(root, "un dossier", "é", "b.md"), "x")
-	h := newTestServer(t, root, "").handler()
+	s := newTestServer(t, root, "")
+	h := s.handler()
 
 	cases := map[string]string{
 		"/internal/":            "/#/internal/",
@@ -77,26 +96,10 @@ func TestDirectoriesRedirectToShell(t *testing.T) {
 		"/un%20dossier/%C3%A9/": "/#/un%20dossier/%C3%A9/",
 	}
 	for target, want := range cases {
-		rec := fetch(t, h, http.MethodGet, target)
+		rec := fetch(t, h, http.MethodGet, wsPath(s, target))
+		want = "/#" + wsPath(s, strings.TrimPrefix(want, "/#"))
 		if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != want {
 			t.Errorf("%s: code = %d, Location = %q, want 301 %q", target, rec.Code, rec.Header().Get("Location"), want)
-		}
-	}
-}
-
-func TestFileModeServesNothingElse(t *testing.T) {
-	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "seul.md"), "# Seul")
-	writeFile(t, filepath.Join(root, "voisin.md"), "# Voisin")
-	writeFile(t, filepath.Join(root, "sub", "c.md"), "x")
-	s := newTestServer(t, root, "")
-	s.fileMode = true
-	s.targetFile = filepath.Join(root, "seul.md")
-	h := s.handler()
-
-	for _, target := range []string{"/voisin.md", "/sub/", "/seul.md?raw", "/_mdview/nope"} {
-		if code := fetch(t, h, http.MethodGet, target).Code; code != http.StatusNotFound {
-			t.Errorf("file mode %s: code = %d, want 404", target, code)
 		}
 	}
 }

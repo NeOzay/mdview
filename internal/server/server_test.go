@@ -4,6 +4,8 @@ import (
 	"net"
 	"path/filepath"
 	"testing"
+
+	"github.com/jere-mie/mdview/internal/renderer"
 )
 
 func TestResolvePath(t *testing.T) {
@@ -28,51 +30,30 @@ func TestResolvePathRejectsTraversal(t *testing.T) {
 	}
 }
 
-func TestListenAddrDefaultsToLoopback(t *testing.T) {
-	got := listenAddr("", 8080)
-	want := "127.0.0.1:8080"
-	if got != want {
-		t.Fatalf("listenAddr() = %q, want %q", got, want)
+// Un port pris fait échouer le démarrage, sans repli sur un autre (S9).
+func TestNewFailsOnBusyPort(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	port := busy.Addr().(*net.TCPAddr).Port
+
+	s, err := New(Config{Paths: []string{t.TempDir()}, Port: port, Renderer: renderer.New()})
+	if err == nil {
+		_ = s.listener.Close()
+		t.Fatalf("New sur le port pris %d : démarré sur %s, want échec", port, s.ListenAddr())
 	}
 }
 
-func TestListenWithFallbackSkipsBusyPort(t *testing.T) {
-	for i := 0; i < 50; i++ {
-		probe, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatalf("net.Listen() = %v", err)
-		}
-
-		busyPort := probe.Addr().(*net.TCPAddr).Port
-		_ = probe.Close()
-
-		if busyPort >= 65535 {
-			continue
-		}
-
-		nextListener, err := net.Listen("tcp", listenAddr("127.0.0.1", busyPort+1))
-		if err != nil {
-			continue
-		}
-		_ = nextListener.Close()
-
-		busyListener, err := net.Listen("tcp", listenAddr("127.0.0.1", busyPort))
-		if err != nil {
-			continue
-		}
-		defer busyListener.Close()
-
-		listener, actualPort, err := listenWithFallback("127.0.0.1", busyPort, 2)
-		if err != nil {
-			t.Fatalf("listenWithFallback() error = %v", err)
-		}
-		defer listener.Close()
-
-		if actualPort != busyPort+1 {
-			t.Fatalf("listenWithFallback() port = %d, want %d", actualPort, busyPort+1)
-		}
-		return
+// Le démon démarre sans répertoire fixe, sur 127.0.0.1 seulement.
+func TestNewWithoutDirectories(t *testing.T) {
+	s, err := New(Config{Renderer: renderer.New()})
+	if err != nil {
+		t.Fatalf("New sans répertoire : %v", err)
 	}
-
-	t.Skip("could not find a stable adjacent free port pair")
+	defer s.listener.Close()
+	if host, _, _ := net.SplitHostPort(s.ListenAddr()); host != "127.0.0.1" || len(s.workspaces.all()) != 0 || s.port == 0 {
+		t.Errorf("écoute = %s, %d workspaces, port %d", s.ListenAddr(), len(s.workspaces.all()), s.port)
+	}
 }

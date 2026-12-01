@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/fsnotify/fsnotify"
 )
@@ -31,6 +32,8 @@ type Watcher struct {
 	fileMode   bool
 	watcher    *fsnotify.Watcher
 	onChange   func(Event)
+	closeOnce  sync.Once
+	closeErr   error
 }
 
 func New(targetPath string, onChange func(Event)) (*Watcher, error) {
@@ -67,8 +70,11 @@ func New(targetPath string, onChange func(Event)) (*Watcher, error) {
 	return w, nil
 }
 
+// Close arrête la surveillance ; un second appel ne fait rien et rend
+// l'erreur du premier.
 func (w *Watcher) Close() error {
-	return w.watcher.Close()
+	w.closeOnce.Do(func() { w.closeErr = w.watcher.Close() })
+	return w.closeErr
 }
 
 func (w *Watcher) loop() {

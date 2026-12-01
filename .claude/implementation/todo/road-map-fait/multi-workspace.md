@@ -18,6 +18,10 @@ au redémarrage ; un chemin absolu (userscript claude.ai) va au workspace dont l
 long préfixe. Sélecteur : sessions, statut, branche, Chantier en cours. Les workspaces dont plus
 aucune session ne vit sont gardés, grisés et en fin de liste ; un bouton « oublier » les retire.
 
+## Fait le
+
+2026-12-01, Chantier `demon-multi-workspace` : `.claude/implementation/done/2026-12-01-demon-multi-workspace.md`.
+
 ## Références
 
 - Racine unique aujourd'hui : `rootPath`/`realRoot` et `resolvePath` dans

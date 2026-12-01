@@ -12,6 +12,10 @@ recherche, panneau Chantier, liens, rechargement. Le découper en modules ES ser
 (pas de bundler), avant d'y ajouter le sélecteur de workspaces, la vue des diffs et les panneaux à
 venir. Le comportement ne change pas ; les tests `internal/assets/tests/` restent verts.
 
+## Fait le
+
+2026-12-01, Chantier `demon-multi-workspace` : `.claude/implementation/done/2026-12-01-demon-multi-workspace.md`.
+
 ## Références
 
 - `internal/assets/app.js`, `internal/assets/logic.mjs` (logique déjà extraite et testée).

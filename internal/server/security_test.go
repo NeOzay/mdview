@@ -2,6 +2,7 @@ package server
 
 import (
 	"html/template"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,21 +19,36 @@ import (
 // écoute réseau.
 func newTestServer(t *testing.T, root string, listenHost string) *Server {
 	t.Helper()
-	realRoot, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		t.Fatalf("EvalSymlinks(root) = %v", err)
-	}
 	s := &Server{
-		rootPath:     root,
-		realRoot:     realRoot,
+		workspaces:   newRegistry(),
 		renderer:     renderer.New(),
 		appTmpl:      template.Must(template.New("app").Parse(assets.AppTemplate())),
 		hub:          newHub(),
 		allowedHosts: allowedHostSet(listenHost),
 	}
+	if _, err := s.workspaces.addFixed(root); err != nil {
+		t.Fatalf("addFixed(root) = %v", err)
+	}
+	// Aucun watcher réel : un test qui en compte les démarrages remplace
+	// s.watchers.
+	s.watchers = newWatchers(watchGrace, func(*workspace) (io.Closer, error) { return io.NopCloser(nil), nil })
+	s.procRoot = t.TempDir()
+	s.sessionsDir = ""
+	s.workspaces.onChange = s.workspacesChanged
 	s.upgrader = websocket.Upgrader{CheckOrigin: s.checkOrigin}
 	t.Cleanup(s.hub.Close)
+	t.Cleanup(func() { _ = s.watchers.closeAll() })
 	return s
+}
+
+// testWS rend le premier workspace du serveur de test.
+func testWS(s *Server) *workspace {
+	return s.workspaces.all()[0]
+}
+
+// wsPath préfixe un chemin sous la racine du workspace du serveur de test.
+func wsPath(s *Server, p string) string {
+	return "/" + testWS(s).id + p
 }
 
 func writeFile(t *testing.T, path string, content string) {
@@ -88,9 +104,10 @@ func TestGuardAdmitsOnlyGetAndHead(t *testing.T) {
 }
 
 func TestWebSocketOrigin(t *testing.T) {
-	ts := httptest.NewServer(newTestServer(t, t.TempDir(), "").handler())
+	s := newTestServer(t, t.TempDir(), "")
+	ts := httptest.NewServer(s.handler())
 	defer ts.Close()
-	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws"
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws?ws=" + testWS(s).id
 
 	cases := []struct {
 		origin string
@@ -149,19 +166,20 @@ func TestDeniedFilesNotServed(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(root, ".env.d", "visible.md"), "# caché par son répertoire")
 	writeFile(t, filepath.Join(root, "ok.md"), "# ok")
-	h := newTestServer(t, root, "").handler()
+	s := newTestServer(t, root, "")
+	h := s.handler()
 
 	for _, n := range names {
 		for _, target := range []string{"/" + n, "/sub/deep/" + n, "/" + n + "?raw", "/sub/deep/" + n + "?raw"} {
-			if code := get(t, h, http.MethodGet, "localhost", target); code != http.StatusNotFound {
+			if code := get(t, h, http.MethodGet, "localhost", wsPath(s, target)); code != http.StatusNotFound {
 				t.Errorf("%s: code = %d, want 404", target, code)
 			}
 		}
 	}
-	if code := get(t, h, http.MethodGet, "localhost", "/.env.d/visible.md"); code != http.StatusNotFound {
+	if code := get(t, h, http.MethodGet, "localhost", wsPath(s, "/.env.d/visible.md")); code != http.StatusNotFound {
 		t.Errorf("/.env.d/visible.md: code = %d, want 404", code)
 	}
-	if code := get(t, h, http.MethodGet, "localhost", "/ok.md"); code != http.StatusOK {
+	if code := get(t, h, http.MethodGet, "localhost", wsPath(s, "/ok.md")); code != http.StatusOK {
 		t.Errorf("/ok.md: code = %d, want 200", code)
 	}
 }
@@ -177,7 +195,8 @@ func TestSymlinks(t *testing.T) {
 	mustSymlink(t, outside, filepath.Join(root, "dossier-dehors"))
 	mustSymlink(t, "../skills/outil/outil.py", filepath.Join(root, "bin", "outil"))
 	mustSymlink(t, ".env", filepath.Join(root, "innocent.txt"))
-	h := newTestServer(t, root, "").handler()
+	s := newTestServer(t, root, "")
+	h := s.handler()
 
 	cases := map[string]int{
 		"/dehors.md":              http.StatusNotFound,
@@ -190,7 +209,7 @@ func TestSymlinks(t *testing.T) {
 		"/bin/":                   http.StatusMovedPermanently,
 	}
 	for target, want := range cases {
-		if code := get(t, h, http.MethodGet, "localhost", target); code != want {
+		if code := get(t, h, http.MethodGet, "localhost", wsPath(s, target)); code != want {
 			t.Errorf("%s: code = %d, want %d", target, code, want)
 		}
 	}
@@ -201,9 +220,10 @@ func TestSymlinkedRootServed(t *testing.T) {
 	writeFile(t, filepath.Join(real, "a.md"), "# a")
 	link := filepath.Join(t.TempDir(), "racine")
 	mustSymlink(t, real, link)
-	h := newTestServer(t, link, "").handler()
+	s := newTestServer(t, link, "")
+	h := s.handler()
 
-	if code := get(t, h, http.MethodGet, "localhost", "/a.md"); code != http.StatusOK {
+	if code := get(t, h, http.MethodGet, "localhost", wsPath(s, "/a.md")); code != http.StatusOK {
 		t.Errorf("/a.md sous une racine liée: code = %d, want 200", code)
 	}
 }
@@ -232,9 +252,8 @@ func TestDeniedTargetRefusedAtStart(t *testing.T) {
 		filepath.Join(dir, "a.key"),
 		link,
 	} {
-		s, err := New(Config{Path: path, Host: "127.0.0.1", Renderer: renderer.New()})
+		s, err := New(Config{Paths: []string{path}, Renderer: renderer.New()})
 		if err == nil {
-			_ = s.watcher.Close()
 			_ = s.listener.Close()
 			t.Errorf("New(%s) a démarré, want refus", filepath.Base(path))
 		}

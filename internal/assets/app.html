@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ .RootName }} — mdview</title>
+  <title>mdview</title>
   <script>
 (() => {
   const saved = window.localStorage.getItem("mdview-theme");
@@ -19,7 +19,6 @@
 <body>
   <div class="app" id="app" data-side="right">
     <header class="bar" id="bar">
-      <span class="bar-title" id="title" hidden>{{ .RootName }}</span>
       <div class="tabs" id="tabs" role="tablist" aria-label="Fichiers ouverts"></div>
       <div class="bar-actions" id="actions">
         <button type="button" class="bar-button" id="search-open" title="Chercher un fichier (Ctrl+P)" aria-label="Chercher un fichier"></button>
@@ -42,7 +41,8 @@
     </div>
     <aside class="side" id="side" aria-label="Fichiers">
       <div class="side-resizer" id="side-resizer" role="separator" aria-orientation="vertical" aria-label="Largeur de l'arbre" title="Glisser pour redimensionner, double-clic pour rétablir"></div>
-      <div class="side-head" id="side-head"><span class="side-name" title="{{ .RootPath }}">{{ .RootName }}</span></div>
+      <div class="side-head" id="side-head"><button type="button" class="side-name ws-button" id="ws-button" aria-haspopup="true" aria-expanded="false" aria-controls="ws-menu" aria-label="Workspace"></button></div>
+      <ul class="ws-menu" id="ws-menu" aria-label="Workspaces" hidden></ul>
       <details class="chantiers" id="chantiers" open hidden>
         <summary>Chantiers</summary>
         <ul class="chantier-list" id="chantier-list"></ul>

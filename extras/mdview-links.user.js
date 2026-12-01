@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         mdview — chemins cliquables sur claude.ai
 // @namespace    mdview
-// @version      0.3.0
+// @version      0.4.0
 // @description  Rend cliquables les chemins de fichier cités en code dans une session Claude ; un clic les ouvre dans mdview.
 // @match        https://claude.ai/*
 // @grant        GM_xmlhttpRequest
@@ -17,28 +17,32 @@
 // mdview devient cliquable :
 // - clic : ouvre le chemin dans l'onglet mdview, réutilisé d'un clic à l'autre ;
 // - Ctrl+clic ou clic du milieu : ouvre un nouvel onglet.
-// Les chemins se vérifient contre /api/files : seul un fichier réel est relié.
-// Un chemin absolu sous la racine servie, ou en `~/`, est ramené à la racine ;
-// un suffixe `:ligne` ou `:ligne:colonne` est ignoré.
+// Les chemins se vérifient par /api/resolve : seul un fichier ou un
+// répertoire que mdview sert est relié, dans le workspace de plus long
+// préfixe. Un chemin absolu, ou en `~/`, est demandé tel quel ; un chemin
+// relatif est essayé sous la racine de chaque workspace actif, dans l'ordre
+// de mdview, et le premier servi l'emporte. Un suffixe `:ligne` ou
+// `:ligne:colonne` est ignoré.
 
 (function () {
   "use strict";
 
   const DEFAULT_BASE = "http://localhost:8642";
-  const REFRESH_MS = 60_000; // relecture périodique de la liste
-  const RETRY_MS = 10_000; // relecture au plus tôt sur un chemin inconnu
+  const REFRESH_MS = 60_000; // relecture périodique des workspaces
+  const RETRY_MS = 10_000; // relecture au plus tôt sans workspace connu
   const WINDOW_NAME = "mdview";
   const ATTR = "data-mdview-path";
   const SEEN = "data-mdview-seen";
 
   let base = GM_getValue("base", DEFAULT_BASE).replace(/\/+$/, "");
-  let files = new Set(); // chemins d'URL : « /a/b.md »
-  let dirs = new Set(); // répertoires : « /a/ »
-  let root = ""; // racine absolue servie, sans « / » final
-  let home = ""; // répertoire personnel déduit de la racine
-  let version = 0; // incrémenté à chaque liste lue
+  let roots = []; // racines des workspaces actifs, sans « / » final, actifs d'abord
+  let home = ""; // répertoire personnel déduit des racines
+  let version = 0; // incrémenté à chaque liste lue et à chaque réponse de resolve
   let loadedAt = 0;
   let loading = null;
+  // resolved garde, par chemin absolu, l'URL de mdview (« /<ws>/a/b.md »),
+  // null s'il n'est pas servi, ou la promesse en cours ; vidé à chaque liste.
+  let resolved = new Map();
 
   // ---- Lecture de mdview ----
 
@@ -51,41 +55,32 @@
         onload: (res) =>
           res.status >= 200 && res.status < 300
             ? resolve(res.responseText)
-            : reject(new Error(`${url} : ${res.status}`)),
+            : reject(Object.assign(new Error(`${url} : ${res.status}`), { status: res.status })),
         onerror: () => reject(new Error(`${url} : injoignable`)),
         ontimeout: () => reject(new Error(`${url} : délai dépassé`)),
       });
     });
   }
 
+  // load relit les workspaces : leurs racines servent à juger un chemin
+  // relatif et à déduire le répertoire personnel.
   function load() {
     if (loading) {
       return loading;
     }
-    loading = Promise.all([request(base + "/api/files"), request(base + "/")])
-      .then(([json, html]) => {
-        const list = JSON.parse(json).files || [];
-        files = new Set(list);
-        dirs = new Set();
-        for (const file of list) {
-          const parts = file.split("/").slice(1, -1);
-          let current = "/";
-          for (const part of parts) {
-            current += part + "/";
-            dirs.add(current);
-          }
-        }
-        const doc = new DOMParser().parseFromString(html, "text/html");
-        root = (doc.querySelector(".side-name")?.getAttribute("title") || "").replace(/\/+$/, "");
-        const m = root.match(/^(\/home\/[^/]+|\/root)(\/|$)/);
+    loading = request(base + "/api/workspaces")
+      .then((json) => {
+        const list = JSON.parse(json).workspaces || [];
+        roots = list.filter((ws) => ws.active).map((ws) => ws.root.replace(/\/+$/, ""));
+        const m = (roots[0] || "").match(/^(\/home\/[^/]+|\/root)(\/|$)/);
         home = m ? m[1] : "";
       })
       .catch((err) => {
         console.info("[mdview-links]", err.message);
-        files = new Set();
-        dirs = new Set();
+        roots = [];
       })
       .finally(() => {
+        resolved = new Map();
         loadedAt = Date.now();
         version += 1;
         loading = null;
@@ -94,35 +89,78 @@
     return loading;
   }
 
+  // resolveAbsolute demande à mdview l'URL d'un chemin absolu ; la réponse,
+  // gardée, relance le jugement de la page.
+  function resolveAbsolute(abs) {
+    const known = resolved.get(abs);
+    if (known !== undefined) {
+      return known;
+    }
+    const generation = resolved;
+    const pending = request(base + "/api/resolve?path=" + encodeURIComponent(abs))
+      .then((json) => JSON.parse(json).url || null)
+      .catch(() => null)
+      .then((url) => {
+        if (resolved === generation) {
+          resolved.set(abs, url);
+          version += 1;
+          scheduleScan();
+        }
+      });
+    resolved.set(abs, pending);
+    return pending;
+  }
+
   // ---- Chemins ----
 
-  // toUrlPath ramène le texte d'un `code` au chemin d'URL d'un fichier ou d'un
-  // répertoire servi, ou rend null.
-  function toUrlPath(text) {
+  // candidates ramène le texte d'un `code` aux chemins absolus qu'il peut
+  // désigner : lui-même s'il est absolu ou en ~/, sinon le même chemin sous
+  // la racine de chaque workspace actif, dans l'ordre. null s'il n'a pas la
+  // forme d'un chemin.
+  function candidates(text) {
     let p = text.trim().replace(/^["'`]|["'`]$/g, "");
     if (!p || /\s/.test(p) || /[{}*?<>|]/.test(p) || p.includes("://")) {
       return null;
     }
     p = p.replace(/(:\d+){1,2}$/, "").replace(/#L\d+(-L?\d+)?$/, "");
-    if (p.startsWith("~/") && home) {
-      p = home + p.slice(1);
-    }
-    if (p.startsWith("/")) {
-      if (!root || !(p === root || p.startsWith(root + "/"))) {
+    if (p.startsWith("~/")) {
+      if (!home) {
         return null;
       }
-      p = p.slice(root.length);
-    } else {
-      p = "/" + p.replace(/^(\.\/)+/, "");
+      p = home + p.slice(1);
     }
-    if (p === "/" || p.includes("/../") || p.endsWith("/..")) {
+    if (p.includes("/../") || p.endsWith("/..") || p.startsWith("../")) {
       return null;
     }
-    if (files.has(p)) {
-      return p;
+    if (p.startsWith("/")) {
+      return p === "/" ? null : [p];
     }
-    const dir = p.endsWith("/") ? p : p + "/";
-    return dirs.has(dir) ? dir : null;
+    // Un mot nu sans « / » ni « . » n'est pas cité comme un chemin.
+    if (!/[\/.]/.test(p)) {
+      return null;
+    }
+    p = p.replace(/^(\.\/)+/, "");
+    return roots.map((root) => root + "/" + p);
+  }
+
+  // toUrlPath rend l'URL de mdview d'un texte, null s'il n'en a pas, ou
+  // undefined tant qu'une réponse de resolve manque : le premier candidat
+  // servi l'emporte, un candidat en attente suspend ceux d'après.
+  function toUrlPath(text) {
+    const list = candidates(text);
+    if (!list) {
+      return null;
+    }
+    for (const abs of list) {
+      const known = resolveAbsolute(abs);
+      if (known instanceof Promise) {
+        return undefined;
+      }
+      if (known) {
+        return known;
+      }
+    }
+    return null;
   }
 
   function encodePath(path) {
@@ -140,12 +178,12 @@
   // dans son propre lien (`span[data-testid="file-ref-link"]`).
   const INLINE = "code, [data-epitaxy-inline-code]";
 
-  // scan relie le code en ligne pas encore jugé contre la liste courante.
+  // scan relie le code en ligne pas encore jugé contre ce qui est connu ; un
+  // texte en attente de resolve est jugé de nouveau à sa réponse.
   function scan(scope = document.body) {
     if (!scope) {
       return;
     }
-    let unknown = false;
     for (const code of scope.querySelectorAll(INLINE)) {
       const text = code.textContent || "";
       // Le texte entre dans la clé : un message en cours d'écriture change le
@@ -154,21 +192,35 @@
       if (code.closest("pre") || code.getAttribute(SEEN) === key) {
         continue;
       }
-      code.setAttribute(SEEN, key);
       const path = toUrlPath(text);
+      if (path === undefined) {
+        continue;
+      }
+      code.setAttribute(SEEN, key);
       if (path) {
         code.setAttribute(ATTR, path);
         code.title = "Ouvrir dans mdview — " + path;
       } else {
         code.removeAttribute(ATTR);
-        unknown = unknown || /[\/.]/.test(text);
       }
     }
-    // Un chemin qui ressemble à un fichier mais reste inconnu : la liste date
-    // peut-être d'avant sa création.
-    if (unknown && !loading && Date.now() - loadedAt > RETRY_MS) {
+    // Sans workspace connu, la liste est peut-être à relire : le démon vient
+    // de démarrer ou une session vient de s'ouvrir.
+    if (roots.length === 0 && !loading && Date.now() - loadedAt > RETRY_MS) {
       load();
     }
+  }
+
+  let pending = false;
+  function scheduleScan() {
+    if (pending) {
+      return;
+    }
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      scan();
+    });
   }
 
   function open(path, newTab) {
@@ -227,17 +279,7 @@
     `;
     document.head.appendChild(style);
 
-    let pending = false;
-    new MutationObserver(() => {
-      if (pending) {
-        return;
-      }
-      pending = true;
-      requestAnimationFrame(() => {
-        pending = false;
-        scan();
-      });
-    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    new MutationObserver(scheduleScan).observe(document.body, { childList: true, subtree: true, characterData: true });
 
     GM_registerMenuCommand("Adresse de mdview…", () => {
       const value = prompt("Adresse de l'instance mdview :", base);
@@ -247,7 +289,7 @@
         load();
       }
     });
-    GM_registerMenuCommand("Relire la liste des fichiers", () => load());
+    GM_registerMenuCommand("Relire les workspaces", () => load());
 
     setInterval(() => {
       if (document.visibilityState === "visible") {

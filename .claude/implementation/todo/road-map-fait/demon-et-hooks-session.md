@@ -18,6 +18,10 @@ format interne non documenté, son absence ne doit rien casser.
 La couche d'intégration (unité systemd, hooks) vit dans `~/.claude`, pas dans ce dépôt ; mdview y
 devient une dépendance déclarée dans `~/.claude/OUTILLAGE.md`.
 
+## Fait le
+
+2026-12-01, Chantier `demon-multi-workspace` : `.claude/implementation/done/2026-12-01-demon-multi-workspace.md`.
+
 ## Références
 
 - Contrôle de `Host` : `internal/server/security.go` (`allowedHostSet`).

@@ -1,9 +1,10 @@
 # mdview
 
-`mdview` is a Go CLI that serves a directory to the browser as a read-only, IDE-like reader: a file
-tree, tabs, name search and live reload. It renders Markdown, TOML front matter and source files,
-and lists the Chantiers in progress of an implementation-tracker pipeline. It can also export a
-Markdown file to standalone HTML.
+`mdview` is a Go daemon that serves directories to the browser as a read-only, IDE-like reader: a
+file tree, tabs, name search and live reload. It renders Markdown, TOML front matter and source
+files, and lists the Chantiers in progress of an implementation-tracker pipeline. One permanent
+daemon serves several workspaces side by side, one per git root of the running Claude Code
+sessions, found through session hooks.
 
 ## Features
 
@@ -13,33 +14,46 @@ Markdown file to standalone HTML.
 - Text files (`.toml`, `.py`, `.json`, `.go`, files without extension…) rendered as highlighted
   code with line numbers instead of being downloaded; `?raw` serves the raw bytes as
   `text/plain`.
-- Single page shell: file tree (left or right, resizable, collapsible), VS Code-like tabs,
-  `Ctrl+P` search by file name, Chantier panel.
+- Single page shell: workspace selector, file tree (left or right, resizable, collapsible), VS
+  Code-like tabs, `Ctrl+P` search by file name, Chantier panel.
+- Workspaces: one per git root of a Claude Code session (a worktree gets its own), plus the
+  directories given to `serve` or added with `mdview <path>`.
 - Live reload per tab over WebSockets; the tree and the search list follow file creation and
-  removal.
+  removal. A workspace is watched only while a browser looks at it.
 - Narrow screens (below 768 px): the tree becomes a drawer.
-- Standalone HTML conversion with embedded CSS.
 
 ## Usage
 
 ```sh
-mdview [path]            # a directory: the shell; a Markdown file: that page alone
-mdview -p 8642 ~/.claude
-MDVIEW_PORT=9091 mdview docs
-mdview -c README.md
-mdview -c README.md -o README.preview.html
+mdview serve [-p port] [dir...]   # the daemon; each dir is a fixed workspace
+mdview [path]                     # add path (default .) to the daemon, print its URL
+mdview status                     # port, version and workspaces of the daemon
+mdview forget <ws|dir>            # remove a session or added workspace
+mdview hook start|end             # SessionStart/SessionEnd hook: JSON on stdin, always exits 0
 mdview -v
 ```
 
-| Flag | Description |
-| --- | --- |
-| `-H`, `--host` | Listen host. Defaults to `127.0.0.1`. |
-| `-p`, `--port` | Server port. Defaults to `8080` unless `MDVIEW_PORT` is set. |
-| `-c`, `--convert` | Convert a Markdown file to standalone HTML instead of starting the server. |
-| `-o`, `--output` | Output file path for conversion mode. |
-| `-v`, `--version` | Print the embedded version string. |
+The port comes from `-p`, else `MDVIEW_PORT`, else `8642`, for the daemon and the client alike.
+The daemon listens on `127.0.0.1` only and fails if the port is busy: the client and the hooks
+look for it there. Without a daemon, `mdview <path>` prints a message and exits with `1`.
 
-If the requested port is busy, mdview tries the next ones (up to 1000 attempts).
+### Workspaces
+
+A workspace is a served root, named by its directory and a short hash of its real path, the
+same across restarts: `/#/<ws>/<path>`.
+
+| Kind | Comes from | Inactive when | Forgettable |
+| --- | --- | --- | --- |
+| fixed | a `serve` argument | never | no |
+| session | a `SessionStart` hook, at the git root of the session's directory | no session alive | yes |
+| added | `mdview <path>`, when no workspace holds the path yet | never | yes |
+
+Sessions of one repository share its workspace; a worktree gets its own. A session ends on its
+`SessionEnd` hook, or when its process dies (`kill -9` included): the daemon checks every 10 s.
+An inactive workspace is greyed at the end of the selector, where it can be forgotten. Added
+and session workspaces do not survive a restart of the daemon.
+
+`extras/` holds the `systemd --user` unit and the session hooks; see `extras/README.md`.
 
 ## Interface
 
@@ -56,16 +70,19 @@ If the requested port is busy, mdview tries the next ones (up to 1000 attempts).
 | Move the tree to the other side | the arrows button |
 | Resize the tree | drag its inner edge; double-click resets it |
 
-The active tab lives in the URL (`/#/<path>`); open tabs, layout and theme are kept in
-`localStorage`, tab order included. A directory URL (`/x/`) redirects to `/#/x/`, which reveals
+The workspace selector, at the head of the tree, lists each workspace with its branch, sessions
+and Chantier in progress. The active tab lives in the URL (`/#/<ws>/<path>`); open tabs are kept
+in `localStorage` per workspace, tab order included, layout and theme for all. A directory URL
+(`/<ws>/x/`) redirects to `/#/<ws>/x/`, which reveals
 the directory: the tree (or the drawer on a narrow screen) opens, the directory unfolds and
 flashes, and the URL returns to the active tab, so the same link works again.
 
 A path written as inline `code`, or alone as a front matter value, becomes a link when it names a
 file or directory served by mdview; fenced code blocks are left alone. It may be relative to the
-page (`./`, `../`), absolute under the served root, or start with `~/`; `:line`, `:line:col` and
-`#Lx-Ly` suffixes are ignored. A bare path is tried from the root, then from the page's project
-(the directory holding `.claude/`), then from the page.
+page (`./`, `../`), absolute, or start with `~/`; `:line`, `:line:col` and `#Lx-Ly` suffixes are
+ignored. An absolute path goes to the workspace whose root is its longest prefix, after
+`/api/resolve` confirms it is served. A bare path is tried from the root, then from the page's
+project (the directory holding `.claude/`), then from the page.
 
 Search matches letters in order, not necessarily adjacent (`mdvbrf`); several words separated
 by spaces match in any order (`brf mdv`). A match in the file name ranks above a match in the
@@ -73,7 +90,7 @@ directories. `.git`, `.venv` and `node_modules` are neither searched nor watched
 
 ### Chantier panel
 
-`/api/chantiers` reads `<root>/.claude/implementation/*.md` and
+`/api/chantiers?ws=<ws>` reads `<root>/.claude/implementation/*.md` and
 `<root>/*/.claude/implementation/*.md`, without `*.brief.md`, `*.audit.md` and `*.plan.md`. It keeps
 the Suivis whose TOML front matter says `statut = "en-cours"` or `"bloqué"`, and links their Suivi,
 `brief`, `plan` and latest `audit` report, resolved from the directory that holds `.claude/`. A
@@ -84,20 +101,25 @@ missing field or file shows a greyed link.
 `extras/mdview-links.user.js` is a Tampermonkey userscript for `claude.ai`. An inline `code` that
 names a file or directory served by mdview becomes clickable: a click opens it in the mdview tab,
 reused from one click to the next; `Ctrl`+click or a middle click opens a new tab. Paths are
-checked against `/api/files`; absolute paths under the served root, `~/` paths and `:line`
-suffixes are handled. The instance address defaults to `http://localhost:8642` and can be changed
-from the Tampermonkey menu.
+checked with `/api/resolve`: an absolute or `~/` path as is, a relative one under the root of
+each active workspace in turn, the first served winning; `:line` suffixes are ignored. The
+instance address defaults to `http://localhost:8642` and can be changed from the Tampermonkey
+menu.
 
 ## Security
 
 mdview is meant to be read through an SSH tunnel to `127.0.0.1`.
 
-- It listens on `127.0.0.1` by default.
-- Every request goes through one guard: a `Host` header other than `localhost`, `127.0.0.1`,
-  `[::1]` or the `-H` value is refused with `421`, whatever the port; any method other than
-  `GET` and `HEAD` gets `405`. WebSocket handshakes need no `Origin` or an allowed one.
+- It listens on `127.0.0.1` only.
+- Every request goes through one guard: a `Host` header other than `localhost`, `127.0.0.1` or
+  `[::1]` is refused with `421`, whatever the port. The only write is `POST /api/workspaces`, and
+  it needs the `X-Mdview` header, which a page of another origin cannot send without a CORS
+  preflight that nothing grants; without it, `403`. Any other method gets `405`. WebSocket
+  handshakes need no `Origin` or an allowed one.
+- No browser authentication: any local user can read what the daemon serves.
 - `.credentials.json`, `.env*`, `*.key` and `*.pem` are never served, listed or searched, anywhere
-  in a path, nor through a symbolic link; neither is a link whose target leaves the root. They
+  in a path, nor through a symbolic link; neither is a link whose target leaves its workspace's
+  root. They
   answer `404`, like a missing file.
 - Nothing served runs in mdview's origin: text files are rendered as escaped code, `?raw` is
   `text/plain` with `nosniff`, other files get their extension's type with `nosniff`, and SVG

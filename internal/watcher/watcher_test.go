@@ -136,3 +136,16 @@ func splitPath(rel string) []string {
 	}
 	return out
 }
+
+func TestWatcherCloseTwice(t *testing.T) {
+	w, err := New(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("premier Close = %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("second Close = %v", err)
+	}
+}

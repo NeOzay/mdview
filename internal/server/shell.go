@@ -4,7 +4,6 @@ import (
 	"io"
 	"net/http"
 	"path"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -25,22 +24,18 @@ var shellTypes = map[string]string{
 // startTime date les fichiers embarqués, qui n'en ont pas.
 var startTime = time.Now()
 
-type shellData struct {
-	RootName string
-	RootPath string
-}
-
-// renderShell rend la page unique : arbre à droite, fichier en iframe.
+// renderShell rend la page unique : arbre à droite, fichier en iframe. Le
+// shell lit les workspaces par /api/workspaces : la page ne dépend d'aucun.
 func (s *Server) renderShell(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	data := shellData{RootName: filepath.Base(s.rootPath), RootPath: s.rootPath}
-	if err := s.appTmpl.Execute(w, data); err != nil {
+	if err := s.appTmpl.Execute(w, nil); err != nil {
 		http.Error(w, "failed to render shell", http.StatusInternalServerError)
 	}
 }
 
-// handleShellFile sert app.js, app.css et logic.mjs, embarqués.
+// handleShellFile sert les fichiers du shell (app.js, ses modules, app.css,
+// logic.mjs), embarqués.
 func (s *Server) handleShellFile(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, shellPrefix)
 	contentType, known := shellTypes[path.Ext(name)]

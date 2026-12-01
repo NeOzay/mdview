@@ -18,7 +18,8 @@ var (
 	//go:embed app.html
 	appTemplate string
 
-	//go:embed app.js app.css logic.mjs
+	//go:embed app.js app.css logic.mjs dom.js state.js theme.js layout.js tree.js
+	//go:embed tabs.js tabdrag.js page.js palette.js chantiers.js workspaces.js
 	shellFiles embed.FS
 )
 

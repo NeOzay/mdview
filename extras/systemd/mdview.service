@@ -1,0 +1,14 @@
+# Démon mdview, sous systemd --user. Il écoute sur 127.0.0.1:8642, le port où
+# la CLI et les hooks de session le cherchent. Mise en place : extras/README.md.
+[Unit]
+Description=mdview — visionneuse Markdown des sessions Claude Code
+Documentation=https://github.com/jere-mie/mdview
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/mdview serve -p 8642
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

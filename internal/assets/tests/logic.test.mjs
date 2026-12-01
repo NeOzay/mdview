@@ -12,6 +12,12 @@ import {
   pathToHash,
   resolveLink,
   revealLayout,
+  rootLink,
+  splitWsPath,
+  stripWs,
+  tabsKey,
+  wsForAbsolute,
+  wsRoot,
 } from "../logic.mjs";
 
 test("encodePath et decodePath se répondent", () => {
@@ -21,12 +27,49 @@ test("encodePath et decodePath se répondent", () => {
   assert.equal(decodePath("/a/%E0%A4%A.md"), "/a/%E0%A4%A.md");
 });
 
-test("hashToPath lit l'ancre de l'onglet actif", () => {
-  assert.equal(hashToPath("#/a/b.md"), "/a/b.md");
-  assert.equal(hashToPath("#/a%20b/"), "/a b/");
+test("hashToPath lit l'ancre de l'onglet actif, workspace en tête", () => {
+  assert.equal(hashToPath("#/w-1a2b3c/a/b.md"), "/w-1a2b3c/a/b.md");
+  assert.equal(hashToPath("#/w-1a2b3c/a%20b/"), "/w-1a2b3c/a b/");
+  assert.equal(hashToPath("#/w-1a2b3c"), "/w-1a2b3c/");
+  assert.equal(hashToPath("#/w-1a2b3c/"), "/w-1a2b3c/");
+  assert.equal(hashToPath("#/"), null);
   assert.equal(hashToPath(""), null);
   assert.equal(hashToPath("#section"), null);
-  assert.equal(hashToPath(pathToHash("/x y.md")), "/x y.md");
+  assert.equal(hashToPath(pathToHash("/w-1a2b3c/x y.md")), "/w-1a2b3c/x y.md");
+  assert.equal(pathToHash("/w-1a2b3c/x y.md"), "#/w-1a2b3c/x%20y.md");
+});
+
+test("splitWsPath sépare le workspace du chemin sous la racine", () => {
+  assert.deepEqual(splitWsPath("/w/a/b.md"), { ws: "w", rest: "/a/b.md" });
+  assert.deepEqual(splitWsPath("/w/"), { ws: "w", rest: "/" });
+  assert.deepEqual(splitWsPath("/w"), { ws: "w", rest: "/" });
+  assert.deepEqual(splitWsPath("/"), { ws: "", rest: "/" });
+  assert.deepEqual(splitWsPath(""), { ws: "", rest: "/" });
+});
+
+test("wsRoot, stripWs, rootLink et tabsKey", () => {
+  assert.equal(wsRoot("w"), "/w/");
+  assert.equal(stripWs("w", "/w/a/b.md"), "/a/b.md");
+  assert.equal(stripWs("w", "/w/"), "/");
+  assert.equal(stripWs("w", "/autre/a.md"), null);
+  assert.equal(stripWs("w", "/wx/a.md"), null);
+  assert.equal(rootLink("w", "/w/a.md"), "/w/a.md");
+  assert.equal(rootLink("w", "/docs/a.md"), "/w/docs/a.md");
+  assert.equal(tabsKey("w-1a2b3c"), "mdview-tabs:w-1a2b3c");
+});
+
+test("wsForAbsolute prend le workspace de plus long préfixe", () => {
+  const roots = [
+    { id: "outer", root: "/home/u/p" },
+    { id: "inner", root: "/home/u/p/sub/" },
+    { id: "autre", root: "/home/u/q" },
+  ];
+  assert.equal(wsForAbsolute(roots, "/home/u/p/a.md"), "outer");
+  assert.equal(wsForAbsolute(roots, "/home/u/p/sub/b.md"), "inner");
+  assert.equal(wsForAbsolute(roots, "/home/u/p/sub"), "inner");
+  assert.equal(wsForAbsolute(roots, "/home/u/p"), "outer");
+  assert.equal(wsForAbsolute(roots, "/home/u/pp/a.md"), null);
+  assert.equal(wsForAbsolute(roots, "/ailleurs"), null);
 });
 
 test("ancestors rend les répertoires à déplier", () => {

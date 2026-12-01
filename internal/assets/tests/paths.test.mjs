@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { homeOf, servedDirs, toServedPath } from "../logic.mjs";
+import { absoluteCited, homeOf, servedDirs, toServedPath } from "../logic.mjs";
 
 const files = new Set([
   "/README.md",
@@ -93,4 +93,20 @@ test("refus : absent, espaces, jokers, URL, remontée hors racine", () => {
   ]) {
     assert.equal(resolve(text), null, text);
   }
+});
+
+test("absoluteCited rend le chemin absolu d'un texte cité, candidat à /api/resolve", () => {
+  const home = "/home/u";
+  assert.equal(absoluteCited("/home/u/q/a.md", home), "/home/u/q/a.md");
+  assert.equal(absoluteCited("`/home/u/q/a.md:12:3`", home), "/home/u/q/a.md");
+  assert.equal(absoluteCited("/home/u/q/a.md#L4-L9", home), "/home/u/q/a.md");
+  assert.equal(absoluteCited("~/q/docs/", home), "/home/u/q/docs/");
+  assert.equal(absoluteCited("/home/u/q/../r/b.md", home), "/home/u/r/b.md");
+  assert.equal(absoluteCited("~/q/a.md", ""), null);
+  assert.equal(absoluteCited("q/a.md", home), null);
+  assert.equal(absoluteCited("./a.md", home), null);
+  assert.equal(absoluteCited("/", home), null);
+  assert.equal(absoluteCited("/../etc", home), null);
+  assert.equal(absoluteCited("https://x.y/a.md", home), null);
+  assert.equal(absoluteCited("/a b.md", home), null);
 });
